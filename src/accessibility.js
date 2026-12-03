@@ -347,6 +347,10 @@ export function sanitizeFullSettings(rawSettings) {
       typeof rawSettings.mouseAssistedMovement === 'boolean'
         ? rawSettings.mouseAssistedMovement
         : DEFAULT_SETTINGS.mouseAssistedMovement,
+    contextualHelp:
+      typeof rawSettings.contextualHelp === 'boolean'
+        ? rawSettings.contextualHelp
+        : DEFAULT_SETTINGS.contextualHelp,
     controlPreset,
     keyBindings,
   };

@@ -18,6 +18,7 @@ export const GAME_STATES = Object.freeze({
   RECORDS: 'records',
   REPLAY: 'replay',
   ACHIEVEMENTS: 'achievements',
+  CODEX: 'codex',
   SETTINGS: 'settings',
   CREDITS: 'credits',
   HELP: 'help',
@@ -61,6 +62,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   particleEffects: true,
   shardSensitivity: 1.0,
   mouseAssistedMovement: true,
+  contextualHelp: true,
   controlPreset: 'standard',
   keyBindings: DEFAULT_KEY_BINDINGS,
 });

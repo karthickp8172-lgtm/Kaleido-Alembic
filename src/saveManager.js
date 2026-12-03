@@ -16,6 +16,7 @@ import {
   getLocalDateKey,
   normalizeDateKey,
 } from './dailyChallenge.js';
+import { CODEX_ENTRY_MAP } from './codex.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
@@ -88,6 +89,10 @@ export function createDefaultSaveData() {
       },
       longestStreak: 0,
       lastCompletedDate: null,
+    },
+    codex: {
+      viewedIds: [],
+      favoriteIds: [],
     },
     settings: sanitizeFullSettings(DEFAULT_SETTINGS),
     updatedAt: null,
@@ -392,6 +397,33 @@ function sanitizeDailyChallenge(raw) {
   };
 }
 
+function sanitizeCodexData(raw) {
+  const def = createDefaultSaveData().codex;
+  if (!isPlainObject(raw)) {
+    return def;
+  }
+  const viewedSet = new Set();
+  if (Array.isArray(raw.viewedIds)) {
+    for (const id of raw.viewedIds) {
+      if (typeof id === 'string' && CODEX_ENTRY_MAP.has(id)) {
+        viewedSet.add(id);
+      }
+    }
+  }
+  const favSet = new Set();
+  if (Array.isArray(raw.favoriteIds)) {
+    for (const id of raw.favoriteIds) {
+      if (typeof id === 'string' && CODEX_ENTRY_MAP.has(id)) {
+        favSet.add(id);
+      }
+    }
+  }
+  return {
+    viewedIds: Array.from(viewedSet),
+    favoriteIds: Array.from(favSet),
+  };
+}
+
 /**
  * Validates and normalizes a loaded save payload.
  * Rejects corrupted payloads or mismatched schema versions safely.
@@ -417,6 +449,7 @@ export function validateSaveData(rawData) {
   const achievements = sanitizeAchievements(rawData.achievements);
   const replays = sanitizeReplaysMap(rawData.replays);
   const dailyChallenge = sanitizeDailyChallenge(rawData.dailyChallenge);
+  const codex = sanitizeCodexData(rawData.codex);
 
   const records = {};
   const completedLevels = [];
@@ -447,6 +480,7 @@ export function validateSaveData(rawData) {
       tutorial,
       achievements,
       dailyChallenge,
+      codex,
       settings,
       updatedAt,
     },
@@ -491,6 +525,7 @@ export class SaveManager {
       tutorial: data.tutorial,
       achievements: data.achievements,
       dailyChallenge: data.dailyChallenge,
+      codex: data.codex,
       settings: data.settings,
     });
   }
@@ -535,6 +570,10 @@ export class SaveManager {
         bestDaily: { ...this._data.dailyChallenge.bestDaily },
         longestStreak: this._data.dailyChallenge.longestStreak,
         lastCompletedDate: this._data.dailyChallenge.lastCompletedDate,
+      },
+      codex: {
+        viewedIds: [...this._data.codex.viewedIds],
+        favoriteIds: [...this._data.codex.favoriteIds],
       },
       settings: {
         ...this._data.settings,
@@ -907,6 +946,19 @@ export class SaveManager {
       completedVariationSeeds: [...this._data.achievements.completedVariationSeeds],
       selectedThemeId: this._data.achievements.selectedThemeId,
     };
+  }
+
+  getCodexData() {
+    return {
+      viewedIds: [...this._data.codex.viewedIds],
+      favoriteIds: [...this._data.codex.favoriteIds],
+    };
+  }
+
+  updateCodexData(nextCodex) {
+    this._data.codex = sanitizeCodexData(nextCodex);
+    this.save();
+    return this.getCodexData();
   }
 
   updateAchievements(nextAchievements) {

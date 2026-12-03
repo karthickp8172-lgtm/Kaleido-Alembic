@@ -37,6 +37,7 @@ import {
   buildDailyChallengeSpec,
   getLocalDateKey,
 } from './dailyChallenge.js';
+import { CodexManager, CODEX_ENTRIES } from './codex.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -106,6 +107,10 @@ export class Game {
     this.progress = this.saveManager.getProgressRecords();
     this.tutorialStatus = this.saveManager.getTutorialStatus();
     this.achievements = new AchievementManager({ saveManager: this.saveManager });
+    this.codex = new CodexManager({ saveManager: this.saveManager });
+    this.activeCodexEntryId = CODEX_ENTRIES[0].id;
+    this._activeCodexHint = null;
+    this._codexHintTimer = 0;
     this.sound = new SoundManager(this.settings);
     this._applyAccessibilityStyles();
     this._applyGlassThemeClass();
@@ -163,6 +168,9 @@ export class Game {
     this.progress = this.saveManager.getProgressRecords();
     this.tutorialStatus = this.saveManager.getTutorialStatus();
     this.achievements.loadFromSave();
+    this.codex.loadFromSave();
+    this._activeCodexHint = null;
+    this._codexHintTimer = 0;
     this._achievementToastQueue = [];
     this._activeAchievementToast = null;
     this._achievementToastTimer = 0;
@@ -388,10 +396,14 @@ export class Game {
         `Daily Alchemy Challenge (${this.activeDailySpec.dateKey}) · Seed ${this.activeDailySpec.seed}`,
         2.8
       );
+      this.triggerContextualCodexHint('daily_mode');
     } else if (this.level.variation?.isFallback) {
       this._setContextNote('Variation fallback active — restored verified Classic layout.', 3.0);
     } else if (this.level.variation?.isVariation) {
       this._setContextNote(`Variation active · Seed ${this.level.variation.seed}`, 2.4);
+      this.triggerContextualCodexHint('variation_mode');
+    } else if (this.targets.length > 1) {
+      this.triggerContextualCodexHint('dual_target');
     }
 
     this.stateManager.startLevel(this.currentLevelId);
@@ -608,6 +620,50 @@ export class Game {
 
   openAchievements() {
     this._openModalScreen(GAME_STATES.ACHIEVEMENTS);
+  }
+
+  openCodex(entryId = null) {
+    if (entryId && this.codex.getEntryById(entryId)) {
+      this.activeCodexEntryId = entryId;
+    }
+    this.codex.markViewed(this.activeCodexEntryId);
+    this._activeCodexHint = null;
+    this._codexHintTimer = 0;
+    this._openModalScreen(GAME_STATES.CODEX);
+  }
+
+  selectCodexEntry(entryId) {
+    if (!this.codex.getEntryById(entryId)) {
+      return;
+    }
+    this.activeCodexEntryId = entryId;
+    this.codex.markViewed(entryId);
+    this._syncUI();
+  }
+
+  toggleCodexFavorite(entryId = this.activeCodexEntryId) {
+    this.codex.toggleFavorite(entryId);
+    this._syncUI();
+  }
+
+  triggerContextualCodexHint(triggerKey) {
+    if (this.level.hasTutorial && !this.tutorial.isSkipped) {
+      return;
+    }
+    const hint = this.codex.consumeContextualSuggestion(
+      triggerKey,
+      this.settings.contextualHelp !== false
+    );
+    if (hint) {
+      this._activeCodexHint = hint;
+      this._codexHintTimer = 6.0;
+    }
+  }
+
+  dismissContextualCodexHint() {
+    this._activeCodexHint = null;
+    this._codexHintTimer = 0;
+    this._syncUI();
   }
 
   openSettings() {
@@ -1177,6 +1233,13 @@ export class Game {
         spec: this.getDailyChallengePreview(getLocalDateKey()),
         progress: this.saveManager.getDailySummary(getLocalDateKey()),
       },
+      codexData: {
+        activeEntryId: this.activeCodexEntryId,
+        manager: this.codex,
+        progress: this.codex.getKnowledgeProgress(),
+        contextualHint:
+          this.settings.contextualHelp !== false ? this._activeCodexHint : null,
+      },
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',
         percent: targetA.heat.getHeatPercent(),
@@ -1365,6 +1428,14 @@ export class Game {
       this._contextNoteTimer = Math.max(0, this._contextNoteTimer - dt);
       if (this._contextNoteTimer === 0) {
         this._contextNote = null;
+      }
+    }
+
+    if (this._codexHintTimer > 0) {
+      this._codexHintTimer = Math.max(0, this._codexHintTimer - dt);
+      if (this._codexHintTimer === 0) {
+        this._activeCodexHint = null;
+        this._syncUI();
       }
     }
 
@@ -1698,6 +1769,7 @@ export class Game {
         if (this.levelElapsedTime > 0.05) {
           this._hadPlayerRailConflict = true;
           this._invalidRailActionCount += 1;
+          this.triggerContextualCodexHint('rail_conflict');
         }
         this.sound.playRailInvalid();
         this._spawnGlowPulse(effect.x, effect.y, 12, 60, '#ff4d6d');
@@ -1733,6 +1805,9 @@ export class Game {
         prevTargetHeatState !== nextTargetHeatState
       ) {
         this.sound.playHeatWarning();
+        if (nextTargetHeatState === HEAT_STATES.CRITICAL) {
+          this.triggerContextualCodexHint('critical_heat');
+        }
       }
 
       if (target.heat.isOverheated) {

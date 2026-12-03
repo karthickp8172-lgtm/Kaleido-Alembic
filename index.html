@@ -113,6 +113,9 @@
           >
             New Puzzle
           </button>
+          <button id="btn-hud-codex" type="button" class="btn btn-ghost btn-sm">
+            Codex
+          </button>
           <button id="btn-hud-help" type="button" class="btn btn-ghost btn-sm">
             Controls
           </button>
@@ -127,6 +130,21 @@
         <span id="hud-context-badge" class="context-badge" aria-hidden="true">✦</span>
         <span id="hud-context-text" class="context-text"></span>
       </div>
+
+      <!-- Optional Non-Repetitive Contextual Codex Suggestion Chip -->
+      <aside id="codex-context-chip" class="codex-context-chip is-hidden" role="status" aria-live="polite">
+        <span class="codex-chip-icon" aria-hidden="true">📖</span>
+        <div class="codex-chip-body">
+          <strong id="codex-chip-title" class="codex-chip-title">Alchemical Note</strong>
+          <p id="codex-chip-text" class="codex-chip-text"></p>
+        </div>
+        <div class="codex-chip-actions">
+          <button id="btn-codex-chip-open" type="button" class="btn btn-gold btn-xs">Read Codex</button>
+          <button id="btn-codex-chip-dismiss" type="button" class="btn-icon btn-xs-icon" aria-label="Dismiss tip">
+            ✕
+          </button>
+        </div>
+      </aside>
 
       <!-- Level 1 Objective & Guided Tutorial Panel -->
       <aside id="tutorial-panel" class="tutorial-panel is-hidden" aria-live="polite">
@@ -200,6 +218,10 @@
               <span class="btn-ornament" aria-hidden="true">❖</span>
               <span>Level Selection</span>
             </button>
+            <button id="btn-codex" type="button" class="btn btn-secondary btn-md">
+              <span class="btn-ornament" aria-hidden="true">📖</span>
+              <span>Alchemical Codex <span id="menu-codex-count" class="menu-count-pill">0/12</span></span>
+            </button>
             <button id="btn-achievements" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">♛</span>
               <span>Gallery &amp; Themes <span id="menu-achievement-count" class="menu-count-pill">0/8</span></span>
@@ -212,7 +234,7 @@
               <span class="btn-ornament" aria-hidden="true">⚙</span>
               <span>Settings</span>
             </button>
-            <button id="btn-credits" type="button" class="btn btn-secondary btn-md">
+            <button id="btn-credits" type="button" class="btn btn-secondary btn-md menu-btn-full">
               <span class="btn-ornament" aria-hidden="true">✧</span>
               <span>Credits</span>
             </button>
@@ -330,6 +352,9 @@
             </button>
             <button id="btn-pause-new-puzzle" type="button" class="btn btn-secondary btn-lg">
               New Puzzle
+            </button>
+            <button id="btn-pause-codex" type="button" class="btn btn-secondary btn-lg">
+              Alchemical Codex
             </button>
             <button id="btn-pause-settings" type="button" class="btn btn-secondary btn-lg">
               Settings
@@ -609,6 +634,11 @@
               <label class="setting-toggle-row" for="setting-particle-effects">
                 <span class="setting-label">Ambient &amp; Burst Particle Effects</span>
                 <input id="setting-particle-effects" type="checkbox" class="setting-checkbox" checked />
+              </label>
+
+              <label class="setting-toggle-row" for="setting-contextual-help">
+                <span class="setting-label">Contextual Codex Hints</span>
+                <input id="setting-contextual-help" type="checkbox" class="setting-checkbox" checked />
               </label>
 
               <div class="setting-row">
@@ -975,6 +1005,85 @@
           ✕
         </button>
       </aside>
+
+      <!-- In-Game Educational Alchemical Codex Modal -->
+      <section
+        id="codex-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="codex-title"
+      >
+        <div class="modal-card codex-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Illuminated Encyclopedia</p>
+              <h2 id="codex-title" class="modal-title">Alchemical Codex</h2>
+            </div>
+            <div class="codex-header-meta">
+              <div class="codex-progress-wrap" aria-label="Knowledge read progress">
+                <span id="codex-progress-label" class="codex-progress-label">0 / 12 Studied (0%)</span>
+                <div class="codex-progress-track" aria-hidden="true">
+                  <div id="codex-progress-fill" class="codex-progress-fill" style="width: 0%"></div>
+                </div>
+              </div>
+              <button id="btn-codex-close" type="button" class="btn-icon" aria-label="Close codex">
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div class="codex-toolbar">
+            <label for="codex-search-input" class="sr-only">Search codex topics</label>
+            <input
+              id="codex-search-input"
+              type="search"
+              class="codex-search-input"
+              placeholder="Search symmetry, rails, heat, seeds..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <div id="codex-category-tabs" class="codex-category-tabs" role="tablist" aria-label="Codex categories"></div>
+          </div>
+
+          <div class="codex-layout">
+            <aside class="codex-sidebar">
+              <div id="codex-entry-list" class="codex-entry-list" role="listbox" aria-label="Codex entries"></div>
+            </aside>
+
+            <article id="codex-reader" class="codex-reader" aria-live="polite">
+              <div class="codex-reader-header">
+                <div>
+                  <span id="codex-entry-category" class="codex-entry-badge">Symmetry &amp; Geometry</span>
+                  <h3 id="codex-entry-title" class="codex-entry-title">Select an Entry</h3>
+                </div>
+                <button
+                  id="btn-codex-favorite"
+                  type="button"
+                  class="btn btn-secondary btn-sm codex-fav-btn"
+                  aria-pressed="false"
+                >
+                  ☆ Favorite
+                </button>
+              </div>
+
+              <p id="codex-entry-summary" class="codex-entry-summary"></p>
+
+              <div id="codex-diagram-host" class="codex-diagram-host" aria-label="Interactive educational diagram"></div>
+
+              <div id="codex-entry-body" class="codex-entry-body"></div>
+
+              <div id="codex-entry-takeaway" class="codex-takeaway-box"></div>
+            </article>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-codex-back" type="button" class="btn btn-primary">
+              Return
+            </button>
+          </div>
+        </div>
+      </section>
 
       <!-- Credits Modal -->
       <section

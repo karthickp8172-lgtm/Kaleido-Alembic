@@ -1,5 +1,6 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
 import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import { CODEX_CATEGORIES } from './codex.js';
 import {
   ACTION_METADATA,
   BINDABLE_ACTION_IDS,
@@ -24,6 +25,7 @@ export class UIManager {
       replayStatsModal: document.getElementById('replay-stats-modal'),
       replayPanel: document.getElementById('replay-panel'),
       achievementsModal: document.getElementById('achievements-modal'),
+      codexModal: document.getElementById('codex-modal'),
       settingsModal: document.getElementById('settings-modal'),
       creditsModal: document.getElementById('credits-modal'),
       helpModal: document.getElementById('help-modal'),
@@ -41,6 +43,8 @@ export class UIManager {
       btnDailyChallenge: document.getElementById('btn-daily-challenge'),
       menuDailyBadge: document.getElementById('menu-daily-badge'),
       btnLevelSelect: document.getElementById('btn-level-select'),
+      btnCodex: document.getElementById('btn-codex'),
+      menuCodexCount: document.getElementById('menu-codex-count'),
       btnAchievements: document.getElementById('btn-achievements'),
       menuAchievementCount: document.getElementById('menu-achievement-count'),
       btnHelp: document.getElementById('btn-help'),
@@ -111,6 +115,7 @@ export class UIManager {
       settingReducedMotion: document.getElementById('setting-reduced-motion'),
       settingScreenShake: document.getElementById('setting-screen-shake'),
       settingParticleEffects: document.getElementById('setting-particle-effects'),
+      settingContextualHelp: document.getElementById('setting-contextual-help'),
       settingUiScale: document.getElementById('setting-ui-scale'),
       settingUiScaleVal: document.getElementById('setting-ui-scale-val'),
       settingTextScale: document.getElementById('setting-text-scale'),
@@ -140,6 +145,26 @@ export class UIManager {
       panelAchievements: document.getElementById('panel-achievements'),
       panelThemes: document.getElementById('panel-themes'),
 
+      btnCodexClose: document.getElementById('btn-codex-close'),
+      btnCodexBack: document.getElementById('btn-codex-back'),
+      codexProgressLabel: document.getElementById('codex-progress-label'),
+      codexProgressFill: document.getElementById('codex-progress-fill'),
+      codexSearchInput: document.getElementById('codex-search-input'),
+      codexCategoryTabs: document.getElementById('codex-category-tabs'),
+      codexEntryList: document.getElementById('codex-entry-list'),
+      codexEntryCategory: document.getElementById('codex-entry-category'),
+      codexEntryTitle: document.getElementById('codex-entry-title'),
+      btnCodexFavorite: document.getElementById('btn-codex-favorite'),
+      codexEntrySummary: document.getElementById('codex-entry-summary'),
+      codexDiagramHost: document.getElementById('codex-diagram-host'),
+      codexEntryBody: document.getElementById('codex-entry-body'),
+      codexEntryTakeaway: document.getElementById('codex-entry-takeaway'),
+      codexContextChip: document.getElementById('codex-context-chip'),
+      codexChipTitle: document.getElementById('codex-chip-title'),
+      codexChipText: document.getElementById('codex-chip-text'),
+      btnCodexChipOpen: document.getElementById('btn-codex-chip-open'),
+      btnCodexChipDismiss: document.getElementById('btn-codex-chip-dismiss'),
+
       achievementToast: document.getElementById('achievement-toast'),
       toastIcon: document.getElementById('toast-icon'),
       toastTitle: document.getElementById('toast-title'),
@@ -153,6 +178,7 @@ export class UIManager {
       btnHudPause: document.getElementById('btn-hud-pause'),
       btnHudReset: document.getElementById('btn-hud-reset'),
       btnHudNewPuzzle: document.getElementById('btn-hud-new-puzzle'),
+      btnHudCodex: document.getElementById('btn-hud-codex'),
       btnHudHelp: document.getElementById('btn-hud-help'),
       btnHudMenu: document.getElementById('btn-hud-menu'),
       btnHelpBack: document.getElementById('btn-help-back'),
@@ -160,6 +186,7 @@ export class UIManager {
       btnPauseResume: document.getElementById('btn-pause-resume'),
       btnPauseRestart: document.getElementById('btn-pause-restart'),
       btnPauseNewPuzzle: document.getElementById('btn-pause-new-puzzle'),
+      btnPauseCodex: document.getElementById('btn-pause-codex'),
       btnPauseSettings: document.getElementById('btn-pause-settings'),
       btnPauseMenu: document.getElementById('btn-pause-menu'),
       btnOverheatRestart: document.getElementById('btn-overheat-restart'),
@@ -234,6 +261,20 @@ export class UIManager {
     this._lastGallerySig = null;
     this._lastKeybindSig = null;
     this._listeningAction = null;
+
+    this._codexCategory = 'all';
+    this._codexSearch = '';
+    this._lastCodexSig = null;
+    this._codexManager = null;
+    this._activeCodexEntryId = null;
+    this._codexHintEntryId = null;
+    this._diagramState = {
+      axisAngle: 0,
+      snapped: true,
+      nodeCharges: ['+', '-', 'o'],
+      railPreset: 'conflict',
+      heatPct: 68,
+    };
 
     this._validateElements();
     this._bindEvents();
@@ -315,6 +356,7 @@ export class UIManager {
     this._bindButton(this.elements.btnDailyBack, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnDailyStart, () => this.callbacks.onStartDaily?.());
     this._bindButton(this.elements.btnLevelSelect, () => this.callbacks.onOpenLevelSelect?.());
+    this._bindButton(this.elements.btnCodex, () => this.callbacks.onOpenCodex?.(null));
     this._bindButton(this.elements.btnAchievements, () => this.callbacks.onOpenAchievements?.());
     this._bindButton(this.elements.btnHelp, () => this.callbacks.onOpenHelp?.());
     this._bindButton(this.elements.btnSettings, () => this.callbacks.onOpenSettings?.());
@@ -386,33 +428,30 @@ export class UIManager {
     this.elements.btnSettingsTabDisplay?.addEventListener('keydown', handleSettingsTabKey);
     this.elements.btnSettingsTabControls?.addEventListener('keydown', handleSettingsTabKey);
 
-    window.addEventListener(
-      'keydown',
-      (event) => {
-        if (!this._listeningAction) {
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
+    this._onKeyCapture = (event) => {
+      if (!this._listeningAction) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
 
-        const targetAction = this._listeningAction;
-        if (event.code === 'Escape') {
-          this._cancelKeyCapture();
-          return;
-        }
+      const targetAction = this._listeningAction;
+      if (event.code === 'Escape') {
+        this._cancelKeyCapture();
+        return;
+      }
 
-        const result = this.callbacks.onRemapKey?.(targetAction, event.code);
-        this._listeningAction = null;
-        this._lastKeybindSig = null;
+      const result = this.callbacks.onRemapKey?.(targetAction, event.code);
+      this._listeningAction = null;
+      this._lastKeybindSig = null;
 
-        if (result && !result.ok) {
-          this._showKeybindFeedback(result.error ?? 'Key conflict — choose another key.', true);
-        } else {
-          this._hideKeybindFeedback();
-        }
-      },
-      true
-    );
+      if (result && !result.ok) {
+        this._showKeybindFeedback(result.error ?? 'Key conflict — choose another key.', true);
+      } else {
+        this._hideKeybindFeedback();
+      }
+    };
+    window.addEventListener('keydown', this._onKeyCapture, true);
 
     this._bindButton(this.elements.btnResetProgress, () => {
       this.elements.resetConfirmBox?.classList.remove('is-hidden');
@@ -442,6 +481,47 @@ export class UIManager {
     this._bindButton(this.elements.btnAchievementsBack, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnDismissToast, () => this.callbacks.onDismissToast?.(), true);
 
+    this._bindButton(this.elements.btnCodexClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnCodexBack, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnCodexFavorite, () => {
+      if (this._activeCodexEntryId) {
+        this.callbacks.onToggleCodexFavorite?.(this._activeCodexEntryId);
+      }
+    });
+    this._bindButton(this.elements.btnCodexChipOpen, () => {
+      this.callbacks.onOpenCodex?.(this._codexHintEntryId);
+    }, true);
+    this._bindButton(this.elements.btnCodexChipDismiss, () => {
+      this.callbacks.onDismissCodexHint?.();
+    }, true);
+
+    this.elements.codexSearchInput?.addEventListener('input', (e) => {
+      this._codexSearch = String(e.target.value ?? '');
+      this._lastCodexSig = null;
+      this._renderCodexContent();
+    });
+
+    this.elements.codexEntryList?.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+        return;
+      }
+      const items = [...this.elements.codexEntryList.querySelectorAll('.codex-entry-item')];
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement);
+      if (idx === -1) return;
+      event.preventDefault();
+      const nextIdx =
+        event.key === 'ArrowDown'
+          ? (idx + 1) % items.length
+          : (idx - 1 + items.length) % items.length;
+      const nextBtn = items[nextIdx];
+      nextBtn.focus();
+      const entryId = nextBtn.dataset.entryId;
+      if (entryId) {
+        this.callbacks.onSelectCodexEntry?.(entryId);
+      }
+    });
+
     this._bindButton(this.elements.btnTabAchievements, () => this._setGalleryTab('achievements'));
     this._bindButton(this.elements.btnTabThemes, () => this._setGalleryTab('themes'));
 
@@ -466,12 +546,14 @@ export class UIManager {
     this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.(), true);
     this._bindButton(this.elements.btnHudReset, () => this.callbacks.onReset?.(), true);
     this._bindButton(this.elements.btnHudNewPuzzle, () => this.callbacks.onNewPuzzle?.(), true);
+    this._bindButton(this.elements.btnHudCodex, () => this.callbacks.onOpenCodex?.(null), true);
     this._bindButton(this.elements.btnHudHelp, () => this.callbacks.onOpenHelp?.(), true);
     this._bindButton(this.elements.btnHudMenu, () => this.callbacks.onReturnToMenu?.(), true);
 
     this._bindButton(this.elements.btnPauseResume, () => this.callbacks.onResume?.());
     this._bindButton(this.elements.btnPauseRestart, () => this.callbacks.onReset?.());
     this._bindButton(this.elements.btnPauseNewPuzzle, () => this.callbacks.onNewPuzzle?.());
+    this._bindButton(this.elements.btnPauseCodex, () => this.callbacks.onOpenCodex?.(null));
     this._bindButton(this.elements.btnPauseSettings, () => this.callbacks.onOpenSettings?.());
     this._bindButton(this.elements.btnPauseMenu, () => this.callbacks.onReturnToMenu?.());
 
@@ -534,6 +616,11 @@ export class UIManager {
       this.callbacks.onUpdateSettings?.({ particleEffects: e.target.checked });
     });
 
+    this.elements.settingContextualHelp?.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ contextualHelp: e.target.checked });
+    });
+
     this.elements.settingUiScale?.addEventListener('input', (e) => {
       this.callbacks.onUpdateSettings?.({ uiScale: Number(e.target.value) / 100 });
     });
@@ -565,6 +652,7 @@ export class UIManager {
       this.elements.levelSelectModal,
       this.elements.replayStatsModal,
       this.elements.achievementsModal,
+      this.elements.codexModal,
       this.elements.settingsModal,
       this.elements.creditsModal,
     ]) {
@@ -594,14 +682,22 @@ export class UIManager {
     const isLevelSelect = state === GAME_STATES.LEVEL_SELECT;
     const isRecords = state === GAME_STATES.RECORDS;
     const isAchievements = state === GAME_STATES.ACHIEVEMENTS;
+    const isCodex = state === GAME_STATES.CODEX;
     const isSettings = state === GAME_STATES.SETTINGS;
     const isCredits = state === GAME_STATES.CREDITS;
 
     const isModalFromMenu =
-      (isHelp || isDaily || isLevelSelect || isRecords || isAchievements || isSettings || isCredits) &&
+      (isHelp ||
+        isDaily ||
+        isLevelSelect ||
+        isRecords ||
+        isAchievements ||
+        isCodex ||
+        isSettings ||
+        isCredits) &&
       underlyingState === GAME_STATES.MENU;
     const isModalFromGame =
-      (isHelp || isDaily || isAchievements || isSettings || isRecords) &&
+      (isHelp || isDaily || isAchievements || isCodex || isSettings || isRecords) &&
       (underlyingState === GAME_STATES.LEVEL_1 ||
         underlyingState === GAME_STATES.LEVEL_2 ||
         underlyingState === GAME_STATES.PAUSED ||
@@ -625,6 +721,7 @@ export class UIManager {
     this.elements.levelSelectModal.classList.toggle('is-hidden', !isLevelSelect);
     this.elements.replayStatsModal?.classList.toggle('is-hidden', !isRecords);
     this.elements.achievementsModal?.classList.toggle('is-hidden', !isAchievements);
+    this.elements.codexModal?.classList.toggle('is-hidden', !isCodex);
     this.elements.settingsModal.classList.toggle('is-hidden', !isSettings);
     if (!isSettings) {
       this._collapseResetConfirm(true);
@@ -632,6 +729,9 @@ export class UIManager {
     }
     this.elements.creditsModal.classList.toggle('is-hidden', !isCredits);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
+    if (!isPlaying) {
+      this.elements.codexContextChip?.classList.add('is-hidden');
+    }
   }
 
   /**
@@ -664,6 +764,7 @@ export class UIManager {
     lastCompletedReplayId,
     isDailyRun,
     dailyView,
+    codexData,
     heatA,
     heatB,
     targetAStatus,
@@ -862,6 +963,11 @@ export class UIManager {
     if (dailyView) {
       this._syncDailyChallengeUI(dailyView);
     }
+
+    if (codexData) {
+      this._syncCodexUI(codexData);
+      this._syncCodexChip(codexData.contextualHint);
+    }
   }
 
   _syncDailyChallengeUI({ spec, progress }) {
@@ -931,6 +1037,396 @@ export class UIManager {
     }
     if (this.elements.replayTimeLabel) {
       this.elements.replayTimeLabel.textContent = `${info.currentTimeText} / ${info.durationText}`;
+    }
+  }
+
+  _syncCodexChip(hint) {
+    const chip = this.elements.codexContextChip;
+    if (!chip) return;
+    if (!hint) {
+      this._codexHintEntryId = null;
+      chip.classList.add('is-hidden');
+      return;
+    }
+    this._codexHintEntryId = hint.entryId;
+    if (this.elements.codexChipTitle) {
+      this.elements.codexChipTitle.textContent = hint.title;
+    }
+    if (this.elements.codexChipText) {
+      this.elements.codexChipText.textContent = hint.tipText ?? hint.message ?? '';
+    }
+    chip.classList.remove('is-hidden');
+  }
+
+  _syncCodexUI(codexData) {
+    const manager = codexData?.manager;
+    if (!manager) return;
+
+    this._codexManager = manager;
+    this._activeCodexEntryId = codexData.activeEntryId ?? this._activeCodexEntryId;
+    const progress = codexData.progress ?? manager.getKnowledgeProgress();
+
+    if (this.elements.menuCodexCount) {
+      this.elements.menuCodexCount.textContent = `${progress.viewedCount}/${progress.totalCount}`;
+    }
+    if (this.elements.codexProgressLabel) {
+      this.elements.codexProgressLabel.textContent = `${progress.viewedCount} / ${progress.totalCount} Studied (${progress.percent}%)`;
+    }
+    if (this.elements.codexProgressFill) {
+      this.elements.codexProgressFill.style.width = `${progress.percent}%`;
+    }
+
+    this._renderCodexContent();
+  }
+
+  _renderCodexContent() {
+    const manager = this._codexManager;
+    if (!manager) return;
+
+    const progress = manager.getKnowledgeProgress();
+    const favCount = progress.favoritesCount ?? manager.favoriteIds.size;
+    const sig = JSON.stringify({
+      activeId: this._activeCodexEntryId,
+      cat: this._codexCategory,
+      q: this._codexSearch,
+      viewed: progress.viewedCount,
+      fav: [...manager.favoriteIds].join(','),
+      diagram: this._diagramState,
+    });
+    if (sig === this._lastCodexSig) {
+      return;
+    }
+    this._lastCodexSig = sig;
+
+    if (this.elements.codexCategoryTabs) {
+      this.elements.codexCategoryTabs.textContent = '';
+      for (const cat of CODEX_CATEGORIES) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = this._codexCategory === cat.id;
+        btn.className = `codex-cat-tab ${isActive ? 'is-active' : ''}`;
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(isActive));
+        btn.textContent = cat.id === 'favorites' ? `${cat.label} (${favCount})` : cat.label;
+        btn.addEventListener('click', () => {
+          this.callbacks.onButtonClick?.();
+          this._codexCategory = cat.id;
+          this._lastCodexSig = null;
+          this._renderCodexContent();
+        });
+        this.elements.codexCategoryTabs.appendChild(btn);
+      }
+    }
+
+    const filtered = manager.filterEntries({
+      category: this._codexCategory,
+      query: this._codexSearch,
+    });
+
+    if (this.elements.codexEntryList) {
+      this.elements.codexEntryList.textContent = '';
+      if (filtered.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'records-empty';
+        empty.textContent =
+          this._codexCategory === 'favorites'
+            ? 'No starred entries yet. Click ☆ Favorite in any topic to bookmark it.'
+            : 'No codex entries match your search.';
+        this.elements.codexEntryList.appendChild(empty);
+      } else {
+        for (const entry of filtered) {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.dataset.entryId = entry.id;
+          const isSelected = entry.id === this._activeCodexEntryId;
+          const isViewed = manager.isViewed(entry.id);
+          const isFav = manager.isFavorite(entry.id);
+          item.className = `codex-entry-item ${isSelected ? 'is-active' : ''}`;
+          item.setAttribute('role', 'option');
+          item.setAttribute('aria-selected', String(isSelected));
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'codex-entry-item-title';
+          titleSpan.textContent = entry.title;
+
+          const statusSpan = document.createElement('span');
+          statusSpan.className = 'codex-entry-item-status';
+          statusSpan.textContent = `${isFav ? '★ ' : ''}${isViewed ? '✓' : '•'}`;
+
+          item.appendChild(titleSpan);
+          item.appendChild(statusSpan);
+          item.addEventListener('click', () => {
+            this.callbacks.onButtonClick?.();
+            this.callbacks.onSelectCodexEntry?.(entry.id);
+          });
+          this.elements.codexEntryList.appendChild(item);
+        }
+      }
+    }
+
+    const activeEntry =
+      manager.getEntryById(this._activeCodexEntryId) ?? filtered[0] ?? null;
+    if (!activeEntry) {
+      return;
+    }
+
+    const catMeta = CODEX_CATEGORIES.find((c) => c.id === activeEntry.category);
+    if (this.elements.codexEntryCategory) {
+      this.elements.codexEntryCategory.textContent = catMeta?.label ?? 'Codex';
+    }
+    if (this.elements.codexEntryTitle) {
+      this.elements.codexEntryTitle.textContent = activeEntry.title;
+    }
+    if (this.elements.codexEntrySummary) {
+      this.elements.codexEntrySummary.textContent = activeEntry.summary;
+    }
+
+    const isFav = manager.isFavorite(activeEntry.id);
+    if (this.elements.btnCodexFavorite) {
+      this.elements.btnCodexFavorite.textContent = isFav ? '★ Favorited' : '☆ Favorite';
+      this.elements.btnCodexFavorite.classList.toggle('is-active', isFav);
+      this.elements.btnCodexFavorite.setAttribute('aria-pressed', String(isFav));
+    }
+
+    if (this.elements.codexEntryBody) {
+      this.elements.codexEntryBody.textContent = '';
+      for (const paragraph of activeEntry.body) {
+        const p = document.createElement('p');
+        p.textContent = paragraph;
+        this.elements.codexEntryBody.appendChild(p);
+      }
+    }
+
+    if (this.elements.codexEntryTakeaway) {
+      this.elements.codexEntryTakeaway.textContent = `Key Principle: ${activeEntry.takeaway}`;
+    }
+
+    this._renderCodexDiagram(activeEntry.diagramType);
+  }
+
+  _svgEl(tag, attrs = {}) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, val] of Object.entries(attrs)) {
+      el.setAttribute(key, String(val));
+    }
+    return el;
+  }
+
+  _renderCodexDiagram(diagramType) {
+    const host = this.elements.codexDiagramHost;
+    if (!host) return;
+    host.textContent = '';
+
+    const controls = document.createElement('div');
+    controls.className = 'codex-diagram-controls';
+
+    const svg = this._svgEl('svg', {
+      viewBox: '0 0 360 130',
+      class: 'codex-diagram-svg',
+      role: 'img',
+      'aria-label': 'Interactive alchemical concept diagram',
+    });
+
+    svg.appendChild(
+      this._svgEl('rect', {
+        x: 2,
+        y: 2,
+        width: 356,
+        height: 126,
+        rx: 10,
+        fill: '#0b1026',
+        stroke: 'rgba(246, 200, 95, 0.28)',
+      })
+    );
+
+    if (diagramType === 'symmetry_axis') {
+      const angle = this._diagramState.axisAngle;
+      const rad = (angle * Math.PI) / 180;
+      const dx = Math.cos(rad) * 52;
+      const dy = Math.sin(rad) * 52;
+      svg.appendChild(this._svgEl('circle', { cx: 180, cy: 65, r: 44, fill: 'none', stroke: 'rgba(79, 240, 255, 0.25)', 'stroke-dasharray': '4 3' }));
+      svg.appendChild(this._svgEl('line', { x1: 180 - dx, y1: 65 - dy, x2: 180 + dx, y2: 65 + dy, stroke: '#f6c85f', 'stroke-width': 2.5 }));
+
+      const nx = -Math.sin(rad) * 28;
+      const ny = Math.cos(rad) * 28;
+      for (const [px, py] of [
+        [180 + nx, 65 + ny],
+        [180 - nx, 65 - ny],
+      ]) {
+        svg.appendChild(this._svgEl('circle', { cx: px, cy: py, r: 10, fill: '#4ff0ff', 'fill-opacity': 0.85 }));
+      }
+      const txt = this._svgEl('text', { x: 18, y: 24, fill: '#e8e0cf', 'font-size': 11, 'font-family': 'monospace' });
+      txt.textContent = `Reflection Plane: ${angle}°`;
+      svg.appendChild(txt);
+
+      for (const preset of [0, 45, 135]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn btn-xs ${angle === preset ? 'btn-gold' : 'btn-ghost'}`;
+        b.textContent = `Axis ${preset}°`;
+        b.addEventListener('click', () => {
+          this._diagramState.axisAngle = preset;
+          this._lastCodexSig = null;
+          this._renderCodexDiagram('symmetry_axis');
+        });
+        controls.appendChild(b);
+      }
+    } else if (diagramType === 'shard_snap') {
+      const snapped = this._diagramState.snapped;
+      svg.appendChild(this._svgEl('circle', { cx: 180, cy: 65, r: 34, fill: 'none', stroke: 'rgba(246, 200, 95, 0.45)', 'stroke-width': 2 }));
+      const positions = snapped
+        ? [[132, 65], [228, 65], [180, 22], [180, 108]]
+        : [[102, 42], [248, 88], [148, 22], [216, 108]];
+      const sockets = [[132, 65], [228, 65], [180, 22], [180, 108]];
+      for (const [sx, sy] of sockets) {
+        svg.appendChild(this._svgEl('circle', { cx: sx, cy: sy, r: 9, fill: 'none', stroke: 'rgba(255,255,255,0.35)', 'stroke-dasharray': '3 2' }));
+      }
+      for (const [x, y] of positions) {
+        svg.appendChild(this._svgEl('polygon', {
+          points: `${x},${y - 9} ${x + 9},${y} ${x},${y + 9} ${x - 9},${y}`,
+          fill: snapped ? '#6df2b0' : '#ffbe55',
+        }));
+      }
+      const txt = this._svgEl('text', { x: 18, y: 24, fill: snapped ? '#6df2b0' : '#ffbe55', 'font-size': 11, 'font-family': 'monospace' });
+      txt.textContent = snapped ? 'Aligned: 100% Locked' : 'Misaligned: Heat Risk on Drop';
+      svg.appendChild(txt);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-xs btn-primary';
+      btn.textContent = snapped ? 'Preview Unsnapped' : 'Snap to 100%';
+      btn.addEventListener('click', () => {
+        this._diagramState.snapped = !this._diagramState.snapped;
+        this._lastCodexSig = null;
+        this._renderCodexDiagram('shard_snap');
+      });
+      controls.appendChild(btn);
+    } else if (diagramType === 'node_inspector') {
+      const charges = this._diagramState.nodeCharges;
+      const meta = {
+        '+': { label: 'Positive (+)', color: '#4ff0ff' },
+        '-': { label: 'Negative (−)', color: '#ff52b8' },
+        o: { label: 'Neutral (○)', color: '#f6c85f' },
+      };
+      const xs = [90, 180, 270];
+      charges.forEach((ch, idx) => {
+        const x = xs[idx];
+        const info = meta[ch] ?? meta.o;
+        svg.appendChild(this._svgEl('circle', { cx: x, cy: 58, r: 22, fill: 'rgba(15, 22, 48, 0.9)', stroke: info.color, 'stroke-width': 3 }));
+        if (ch === '+') {
+          svg.appendChild(this._svgEl('circle', { cx: x, cy: 58, r: 26, fill: 'none', stroke: info.color, 'stroke-opacity': 0.55 }));
+        } else if (ch === 'o') {
+          svg.appendChild(this._svgEl('circle', { cx: x, cy: 58, r: 16, fill: 'none', stroke: info.color, 'stroke-dasharray': '3 3' }));
+        } else {
+          svg.appendChild(this._svgEl('polygon', {
+            points: `${x - 26},58 ${x - 18},39 ${x + 18},39 ${x + 26},58 ${x + 18},77 ${x - 18},77`,
+            fill: 'none',
+            stroke: info.color,
+            'stroke-opacity': 0.65,
+          }));
+        }
+        const sym = this._svgEl('text', { x, y: 63, 'text-anchor': 'middle', fill: '#fff', 'font-size': 16, 'font-weight': 'bold' });
+        sym.textContent = ch === '-' ? '−' : ch === 'o' ? '○' : '+';
+        svg.appendChild(sym);
+
+        const cap = this._svgEl('text', { x, y: 102, 'text-anchor': 'middle', fill: info.color, 'font-size': 10 });
+        cap.textContent = info.label;
+        svg.appendChild(cap);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-xs btn-secondary';
+        btn.textContent = `Cycle Node ${idx + 1}`;
+        btn.addEventListener('click', () => {
+          const order = ['+', '-', 'o'];
+          const cur = order.indexOf(charges[idx]);
+          charges[idx] = order[(cur + 1) % order.length];
+          this._lastCodexSig = null;
+          this._renderCodexDiagram('node_inspector');
+        });
+        controls.appendChild(btn);
+      });
+    } else if (diagramType === 'rail_demo') {
+      const preset = this._diagramState.railPreset;
+      const cfg =
+        preset === 'conflict'
+          ? { a: '+', b: '+', valid: false, label: 'INVALID: + meets + on rail (+Heat)' }
+          : preset === 'insulator'
+            ? { a: '+', b: 'o', valid: true, label: 'SAFE: Neutral ○ insulates rail' }
+            : { a: '+', b: '-', valid: true, label: 'VALID: Opposite + and − balance' };
+      const colorA = cfg.a === '+' ? '#4ff0ff' : '#ff52b8';
+      const colorB = cfg.b === '+' ? '#4ff0ff' : cfg.b === '-' ? '#ff52b8' : '#f6c85f';
+
+      svg.appendChild(
+        this._svgEl('line', {
+          x1: 90,
+          y1: 60,
+          x2: 270,
+          y2: 60,
+          stroke: cfg.valid ? '#6df2b0' : '#ff4d6d',
+          'stroke-width': cfg.valid ? 4 : 5,
+          'stroke-dasharray': cfg.valid ? 'none' : '8 5',
+        })
+      );
+      svg.appendChild(this._svgEl('circle', { cx: 90, cy: 60, r: 18, fill: '#121936', stroke: colorA, 'stroke-width': 3 }));
+      svg.appendChild(this._svgEl('circle', { cx: 270, cy: 60, r: 18, fill: '#121936', stroke: colorB, 'stroke-width': 3 }));
+
+      const txtA = this._svgEl('text', { x: 90, y: 65, 'text-anchor': 'middle', fill: '#fff', 'font-size': 15 });
+      txtA.textContent = cfg.a;
+      const txtB = this._svgEl('text', { x: 270, y: 65, 'text-anchor': 'middle', fill: '#fff', 'font-size': 15 });
+      txtB.textContent = cfg.b === 'o' ? '○' : cfg.b === '-' ? '−' : '+';
+      const status = this._svgEl('text', { x: 180, y: 108, 'text-anchor': 'middle', fill: cfg.valid ? '#6df2b0' : '#ff8fa6', 'font-size': 11, 'font-family': 'monospace' });
+      status.textContent = cfg.label;
+      svg.append(txtA, txtB, status);
+
+      for (const [id, title] of [
+        ['conflict', '+/+ Conflict'],
+        ['insulator', '+/○ Safe'],
+        ['conductive', '+/− Balanced'],
+      ]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn btn-xs ${preset === id ? 'btn-gold' : 'btn-ghost'}`;
+        b.textContent = title;
+        b.addEventListener('click', () => {
+          this._diagramState.railPreset = id;
+          this._lastCodexSig = null;
+          this._renderCodexDiagram('rail_demo');
+        });
+        controls.appendChild(b);
+      }
+    } else {
+      const pct = this._diagramState.heatPct;
+      const fillCol = pct >= 80 ? '#ff4d6d' : pct >= 60 ? '#ff9f43' : '#4ff0ff';
+      const stateName = pct >= 100 ? 'OVERHEATED (Fail)' : pct >= 80 ? 'CRITICAL' : pct >= 60 ? 'WARNING' : 'SAFE';
+      svg.appendChild(this._svgEl('rect', { x: 40, y: 48, width: 280, height: 20, rx: 10, fill: 'rgba(255,255,255,0.08)' }));
+      svg.appendChild(this._svgEl('rect', { x: 40, y: 48, width: Math.round((280 * pct) / 100), height: 20, rx: 10, fill: fillCol }));
+      const lbl = this._svgEl('text', { x: 180, y: 95, 'text-anchor': 'middle', fill: fillCol, 'font-size': 12, 'font-family': 'monospace' });
+      lbl.textContent = `Vessel Heat: ${pct}% (${20 + pct}°C) · ${stateName}`;
+      svg.appendChild(lbl);
+
+      for (const [val, label] of [
+        [25, 'Safe 25%'],
+        [68, 'Warn 68%'],
+        [85, 'Crit 85%'],
+        [100, '100%'],
+      ]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn btn-xs ${pct === val ? 'btn-gold' : 'btn-ghost'}`;
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          this._diagramState.heatPct = val;
+          this._lastCodexSig = null;
+          this._renderCodexDiagram('heat_thresholds');
+        });
+        controls.appendChild(b);
+      }
+    }
+
+    host.appendChild(svg);
+    if (controls.childElementCount > 0) {
+      host.appendChild(controls);
     }
   }
 
@@ -1282,6 +1778,9 @@ export class UIManager {
     if (this.elements.settingParticleEffects) {
       this.elements.settingParticleEffects.checked = settings.particleEffects !== false;
     }
+    if (this.elements.settingContextualHelp) {
+      this.elements.settingContextualHelp.checked = settings.contextualHelp !== false;
+    }
     if (this.elements.settingUiScale) {
       this.elements.settingUiScale.value = String(uiPct);
     }
@@ -1582,6 +2081,17 @@ export class UIManager {
     this.elements.tutorialPanel?.classList.add('is-hidden');
     this.elements.dualTargetPanel?.classList.add('is-hidden');
     this.elements.hudContextBanner?.classList.add('is-hidden');
+    this.elements.codexContextChip?.classList.add('is-hidden');
     this.elements.errorFallback?.classList.remove('is-hidden');
+  }
+
+  /**
+   * Detaches window-level UI listeners on application teardown.
+   */
+  destroy() {
+    if (this._onKeyCapture) {
+      window.removeEventListener('keydown', this._onKeyCapture, true);
+      this._onKeyCapture = null;
+    }
   }
 }

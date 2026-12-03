@@ -43,32 +43,54 @@ To complete a chamber and isolate a pure elixir, all target crucibles must simul
 
 ## Controls
 
-### Mouse
+### Mouse & Pointer
 - **Left Click**: Select a symmetry shard, charged node, or Alembic flask.
 - **Click Selected Node Again**: Cycle charge (`+` → `−` → `○`).
-- **Click & Drag**: Reposition shards onto symmetry sockets, or move nodes to test rail occupancy.
-- **HUD Buttons**: Use **Charge (C)**, **Axis (E)**, **Switch Axis (Q)** *(Level 2)*, **Pause**, **Restart**, **Controls**, and **Menu**.
+- **Click & Drag**: Reposition shards onto symmetry sockets, or move nodes to inspect/test rail occupancy.
+- **Mouse-Assisted Snap**: When enabled in Settings, clicking an empty symmetry socket snaps the currently selected shard directly onto it.
+- **HUD Action Buttons**: Use **Select**, **Ghost**, **Charge**, **Axis**, **Switch Axis** *(Level 2)*, **Codex**, **Pause**, **Restart**, **New Puzzle**, **Controls**, and **Menu**.
 
-### Keyboard
-| Key | Action |
-| --- | --- |
-| `E` / `Shift + E` | Rotate the active symmetry axis (clockwise / counter-clockwise) |
-| `Q` | Switch active target crucible in Level 2 (Target A ↔ Target B) |
-| `C` / `Space` / `Enter` | Cycle charge on the selected node |
-| `1` / `2` / `3` | Set selected node charge directly (`1` = `+`, `2` = `−`, `3` = `○`) |
-| `Arrow Keys` (+ `Shift`) | Fine-adjust selected shard or node position (`Shift` for micro-precision) |
-| `P` or `Escape` | Pause or resume active gameplay (`Escape` also closes open modals) |
-| `R` | Restart the current level during active gameplay |
-| `H` | Toggle the Controls / Help modal |
+### Keyboard (Default Bindings — Remappable in Settings)
+| Default Key | Action | Notes |
+| --- | --- | --- |
+| `E` / `Shift + E` | Rotate the active symmetry axis | `Shift` reverses direction; remappable |
+| `Q` | Switch active target crucible | Level 2 only (Target A ↔ Target B); remappable |
+| `F` | Cycle shard / node selection | Enables complete keyboard-only play; remappable |
+| `C` / `Space` / `Enter` | Cycle charge on selected node | Cycles `+` → `−` → `○`; remappable |
+| `1` / `2` / `3` | Set selected node charge directly | `1` = `+`, `2` = `−`, `3` = `○` |
+| `Arrow Keys` (+ `Shift`) | Move selected shard or node | Presets support `WASD` or `IJKL`; `Shift` micro-adjusts |
+| `P` or `Escape` | Pause / Resume or close active modal | `Escape` always closes open overlays |
+| `R` | Restart current level / active seed | Resets simulation without reloading page |
+| `H` | Toggle the Controls / Help modal | Accessible from Menu and HUD |
 
 ---
 
 ## Features
 
-- **Responsive 16:9 Canvas 2D Stage**: Fixed `1280×720` logical coordinate space with HiDPI (`devicePixelRatio`) scaling and pointer coordinate mapping.
-- **Centralized State Machine**: Clean transitions across Main Menu, Level Selection, Settings, Credits, Controls, Level 1, Level 2, Paused, Level Complete, and Game Over.
-- **Procedural Web Audio Soundscape**: Zero-dependency Web Audio API synthesizer for ambient alchemical music and reactive SFX with separate Music/SFX volume sliders, mute toggles, tab-visibility handling, and pause/menu audio ducking.
-- **Accessibility & Persistence**: Symbol + silhouette + color node indicators, visible `:focus-visible` outlines, non-audio visual alerts, **Reduced Motion** mode, and `localStorage` persistence for settings and level completion/best times.
+- **Illuminated Canvas 2D Engine (`1280×720`)**: Fixed logical stage with HiDPI (`devicePixelRatio`, capped at `2×`) scaling, responsive CSS, translucent ghost silhouettes, ambient particles, and radial completion pulses.
+- **Centralized Deterministic State & Validation**: Clean state machine (`GameStateManager`) and snapshot-cached validation engine (`PuzzleValidator`) separating *Valid/Incomplete*, *Invalid*, *Failed*, and *Completed* puzzle configurations.
+- **Seeded Procedural Variations & Daily Alchemy Challenge**: Offline deterministic 32-bit seeded layout generator (`variationGenerator.js`) with automated solvability proofs, fallback safety, local calendar-date Daily Challenges (`dailyChallenge.js`), and honest consecutive streak tracking.
+- **Alchemical Codex & Contextual Help (`codex.js`)**: Searchable, categorized 12-topic encyclopedia with star bookmarks, reading progress tracking, isolated interactive SVG diagrams, and optional non-repetitive contextual hints during gameplay.
+- **Achievements, Glass Themes & Performance Chronicles**: 8 persistent achievements, unlockable stained-glass laboratory color themes, semantic replay recorder/viewer with timeline seeking (`replay.js`), non-blocking ghost races, and per-level personal best records.
+- **Full Accessibility & Control Customization (`accessibility.js`)**: Custom key remapping with conflict detection, `Standard` / `WASD` / `IJKL` presets, adjustable shard sensitivity, mouse-assist toggle, High Contrast mode, Reduced Motion, Screen Shake & Particle toggles, Interface/Text scale sliders, and shape + symbol polarity cues.
+- **Zero-Dependency Procedural Web Audio (`sound.js`)**: Lazily unlocked `AudioContext` generating ambient pentatonic chimes and reactive SFX with independent Music/SFX volumes, mutes, tab-visibility suspend/resume, and automatic pause/menu volume ducking.
+
+---
+
+## Save Data & Persistence
+
+Progress is saved locally in browser `localStorage` under the unified key `kaleido_alembic_save_v1` (**Schema v1**):
+
+- **Saved Data**: Level completion flags, best completion times, best heat percentages, recent attempt metrics, compact semantic replays (max 3 per level), tutorial completion/skip state, achievement unlocks, active glass theme, Daily Challenge history & streaks, Codex viewed/favorite entries, and audio/accessibility/keybind settings.
+- **Resilience & Privacy**: Stored 100% client-side with zero network calls or external telemetry. Corrupted, out-of-range, or invalid payloads are sanitized safely to defaults. On tight browser storage quotas (`QuotaExceededError`), old optional replays are compacted automatically so core progress and settings remain safe.
+- **Reset Options**: Players can erase saved level progress cleanly in **Settings → Save Management** with an option to either preserve or factory-reset audio/accessibility preferences.
+
+---
+
+## Browser Compatibility
+
+- **Desktop Modern Browsers**: Recommended on up-to-date Chromium (Chrome, Edge, Brave), Firefox, and Safari desktop browsers with **ES Modules**, **HTML5 Canvas 2D**, **SVG**, and **Web Audio API**.
+- **Fallbacks**: Restricted `localStorage` falls back cleanly to in-memory session operation; missing `AudioContext` or `ResizeObserver` degrades gracefully without crashing gameplay.
 
 ---
 
@@ -110,16 +132,17 @@ Kaleido Alembic/
 └── src/
     ├── main.js             # Error-safe bootstrap and UI callback wiring
     ├── config.js           # Logical dimensions, palette, heat/node/rail/game-state constants
-    ├── stateManager.js     # Centralized state machine (Menu, Levels, Pause, Win, Lose, Modals)
-    ├── saveManager.js      # Centralized versioned localStorage persistence & migration
+    ├── stateManager.js     # Centralized state machine (Menu, Levels, Pause, Codex, Replay, Win, Lose)
+    ├── saveManager.js      # Centralized versioned localStorage persistence, quota compaction & migration
     ├── achievements.js     # Centralized achievement catalog, progress tracking & glass themes
+    ├── codex.js            # 12-topic educational codex catalog, search/filter & contextual tips
     ├── accessibility.js    # Key remapping, layout presets, conflict prevention & visual scaling
     ├── replay.js           # Deterministic replay recorder, playback engine, and ghost runs
     ├── dailyChallenge.js   # Local-date deterministic Daily Challenge & consecutive streak engine
     ├── game.js             # Single-RAF engine loop, delta-time updates, persistence, VFX queues
     ├── renderer.js         # HiDPI Canvas 2D rendering, rose windows, shimmer, pulses, mandala
     ├── input.js            # Pointer mapping, scroll-locked game keys, text-input focus guards
-    ├── ui.js               # DOM overlays, dual heat meters, tutorial panel, settings & level cards
+    ├── ui.js               # DOM overlays, Codex diagrams, dual heat meters, tutorial panel & settings
     ├── sound.js            # Procedural Web Audio API music & SFX manager
     ├── levels.js           # Level 1 & Level 2 structured definitions, objectives, and reference solutions
     ├── validator.js        # Centralized deterministic puzzle validation & snapshot caching
@@ -132,14 +155,16 @@ Kaleido Alembic/
     ├── heat.js             # HeatSystem (0–100 scale, thresholds, cooldown-gated impulses)
     └── player.js           # Player interaction tracking state
 └── tests/
-    ├── index.html          # Browser-based ES module runner for puzzle & save tests
+    ├── index.html          # Browser-based ES module runner for all automated test suites
     ├── validator.test.js   # Automated test suite for rules, solutions, caching, and restarts
     ├── saveManager.test.js # Automated test suite for persistence, schema versioning, and resets
     ├── variationGenerator.test.js # Automated 100-seed procedural variation & fallback suite
     ├── achievements.test.js # Automated achievement unlock, reward & theme persistence suite
     ├── accessibility.test.js # Automated keybinding, conflict prevention & a11y suite
     ├── replay.test.js      # Automated replay recording, playback, seeking, ghost & limits suite
-    └── dailyChallenge.test.js # Automated Daily Challenge determinism, rollover, streak & replay suite
+    ├── dailyChallenge.test.js # Automated Daily Challenge determinism, rollover, streak & replay suite
+    ├── codex.test.js       # Automated Codex topic coverage, search, bookmark & contextual help suite
+    └── integrationRegression.test.js # Cross-system state machine, save quota, & solve regression suite
 ```
 
 ---
@@ -148,6 +173,6 @@ Kaleido Alembic/
 
 - **Local HTTP Server Required**: Opening `index.html` directly via `file://` will fail to load ES modules due to browser CORS restrictions; serve over `http://localhost`.
 - **Browser Autoplay Policy**: Web Audio background music and sound effects initialize only after your first mouse click or key press inside the page.
-- **Desktop Pointer Focus**: Layout and drag-and-drop interactions are primarily tuned for desktop viewports and mouse/keyboard controls (though responsive CSS supports smaller desktop windows).
-- **Local Persistence Scope**: Save data (`kaleido_alembic_save_v1`, schema v1) persists completed levels, best times, best final heat values, tutorial status, and audio/accessibility settings per-browser in `localStorage` (with legacy migration and safe fallback when storage is restricted).
-- **Verification Note**: Static module, asset, DOM ID, CSS state, and syntax checks were run via PowerShell in the workspace. Automated logic tests are located in `tests/validator.test.js` and `tests/saveManager.test.js` (runnable via Node.js or by opening `/tests/` over HTTP), and should be executed alongside interactive Chromium playtesting locally since Node/Chrome execution was not available inside the build environment.
+- **Desktop Pointer & Screen Focus**: Layout and drag-and-drop interactions are primarily tuned for desktop viewports and mouse/keyboard controls (responsive CSS adapts smaller desktop viewports, while dedicated touch-gesture pinch/long-press controls are not implemented).
+- **Local-Only Storage**: Save data and Daily Challenge records live strictly in the current browser profile (`localStorage`); clearing site data removes local progress unless backed up manually.
+- **Runtime Verification Note**: Static module, asset, DOM ID, security, and syntax checks were executed directly across the codebase. Nine modular ES test suites are included in `/tests/` (`tests/index.html`) for one-click browser verification when served over local HTTP, as Node.js and live Chrome automation were unavailable inside the sandbox build environment.

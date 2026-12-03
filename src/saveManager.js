@@ -695,6 +695,28 @@ export class SaveManager {
       this.lastError = null;
       return true;
     } catch (err) {
+      // If storage quota is tight, compact optional replay history to keep core progress & settings safe
+      const hasPrunableReplays = KNOWN_LEVEL_IDS.some(
+        (id) => Array.isArray(this._data.replays[id]) && this._data.replays[id].length > 1
+      );
+      if (hasPrunableReplays) {
+        for (const id of KNOWN_LEVEL_IDS) {
+          if (Array.isArray(this._data.replays[id]) && this._data.replays[id].length > 1) {
+            this._data.replays[id] = this._data.replays[id].slice(0, 1);
+          }
+        }
+        try {
+          storage.setItem(this.storageKey, JSON.stringify(this._data));
+          this._lastWrittenSignature = this._computeDataSignature(this._data);
+          this.lastError = null;
+          return true;
+        } catch (retryErr) {
+          this.lastError = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          console.warn('[Kaleido Alembic] Failed to persist save data after replay compaction:', retryErr);
+          return false;
+        }
+      }
+
       this.lastError = err instanceof Error ? err.message : String(err);
       console.warn('[Kaleido Alembic] Failed to persist save data:', err);
       return false;

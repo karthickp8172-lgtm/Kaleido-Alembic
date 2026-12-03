@@ -119,9 +119,6 @@ export class Game {
     this.activeVariationSeed = null;
     this.level = getLevelDefinition(this.currentLevelId);
     this.targets = [];
-    for (const target of this.targets) {
-      target.symmetryNetwork.setSnapAssist(this.settings.mouseAssistedMovement !== false);
-    }
 
     this.activeTargetIndex = 0;
     this.overheatedFlaskLabel = null;
@@ -657,6 +654,7 @@ export class Game {
     if (hint) {
       this._activeCodexHint = hint;
       this._codexHintTimer = 6.0;
+      this._syncUI();
     }
   }
 
@@ -1365,7 +1363,30 @@ export class Game {
    * @returns {boolean} True if a state transition occurred this frame.
    */
   _handleGlobalShortcuts() {
-    if (this.input.isTextInputFocused() || this.ui.isCapturingKeybind?.()) {
+    if (this.ui.isCapturingKeybind?.()) {
+      return false;
+    }
+
+    if (this.input.wasKeyPressed('Escape')) {
+      if (this.stateManager.isReplay()) {
+        this.exitReplay();
+        return true;
+      }
+      if (this.stateManager.isModal()) {
+        this.closeHelp();
+        return true;
+      }
+      if (!this.input.isTextInputFocused() && (this.stateManager.isPlaying() || this.stateManager.isPaused())) {
+        this.togglePause();
+        return true;
+      }
+      if (!this.input.isTextInputFocused() && this.stateManager.isTerminal()) {
+        this.returnToMenu();
+        return true;
+      }
+    }
+
+    if (this.input.isTextInputFocused()) {
       return false;
     }
 
@@ -1381,25 +1402,6 @@ export class Game {
         return true;
       }
       return false;
-    }
-
-    if (this.input.wasKeyPressed('Escape')) {
-      if (this.stateManager.isReplay()) {
-        this.exitReplay();
-        return true;
-      }
-      if (this.stateManager.isModal()) {
-        this.closeHelp();
-        return true;
-      }
-      if (this.stateManager.isPlaying() || this.stateManager.isPaused()) {
-        this.togglePause();
-        return true;
-      }
-      if (this.stateManager.isTerminal()) {
-        this.returnToMenu();
-        return true;
-      }
     }
 
     if (this.input.wasKeyPressed(keys.pause)) {
@@ -1860,7 +1862,7 @@ export class Game {
           `${t.symmetryNetwork.alignmentPercent}:${t.symmetryNetwork.snappedCount}:${t.symmetryNetwork.getAxisDegrees()}:${t.heat.getHeatPercent()}:${t.heat.getThresholdState()}:${t.isPurified}`
       )
       .join('|');
-    return `${targetSig}::${this.rails.isValid}:${this.rails.conflicts.length}:${this.rails.warningMessage}:${this.activeTargetIndex}:${this.validationResult?.status ?? 'none'}`;
+    return `${targetSig}::${this.rails.isValid}:${this.rails.conflicts.length}:${this.rails.warningMessage}:${this.activeTargetIndex}:${this.validationResult?.status ?? 'none'}:${this._activeCodexHint?.entryId ?? 'none'}`;
   }
 
   _spawnGlowPulse(x, y, startRadius, endRadius, color) {
@@ -1998,5 +2000,6 @@ export class Game {
     this._resizeObserver?.disconnect();
     this.sound.destroy();
     this.input.destroy();
+    this.ui.destroy?.();
   }
 }

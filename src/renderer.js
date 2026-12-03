@@ -70,6 +70,7 @@ export class Renderer {
     ctx.save();
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
+    const reducedMotion = Boolean(scene.reducedMotion);
     const showChamber =
       scene.state === GAME_STATES.LEVEL_1 ||
       scene.state === GAME_STATES.LEVEL_2 ||
@@ -77,9 +78,9 @@ export class Renderer {
       scene.state === GAME_STATES.GAME_OVER ||
       scene.state === GAME_STATES.LEVEL_COMPLETE;
 
-    this._drawMidnightBackdrop(ctx, scene.elapsedTime);
-    this._drawRoseWindow(ctx, scene.elapsedTime, showChamber);
-    this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime);
+    this._drawMidnightBackdrop(ctx, scene.elapsedTime, reducedMotion);
+    this._drawRoseWindow(ctx, scene.elapsedTime, showChamber, reducedMotion);
+    this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime, reducedMotion);
 
     const targets = scene.targets ?? [];
     if (showChamber && targets.length > 0) {
@@ -87,20 +88,22 @@ export class Renderer {
       for (const target of targets) {
         this._drawSymmetryLattice(ctx, target.symmetryNetwork, scene.elapsedTime);
       }
-      this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime);
+      this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime, reducedMotion);
       for (let i = 0; i < targets.length; i += 1) {
         const target = targets[i];
         const targetRailsValid = scene.railNetwork
           ? scene.railNetwork.isValidForTarget(target.id)
           : true;
         this._drawSymmetryAxis(ctx, target.symmetryNetwork, scene.elapsedTime);
+        this._drawHeatShimmer(ctx, target.alembic, target.heat, scene.elapsedTime, reducedMotion);
         this._drawAlembic(
           ctx,
           target.alembic,
           target.symmetryNetwork,
           scene.elapsedTime,
           target.isPurified,
-          target.heat
+          target.heat,
+          reducedMotion
         );
         this._drawAlignmentIndicator(
           ctx,
@@ -111,17 +114,21 @@ export class Renderer {
           i === (scene.activeTargetIndex ?? 0)
         );
       }
-      this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime);
+      this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime, reducedMotion);
       for (const target of targets) {
         this._drawSymmetryShards(ctx, target.symmetryNetwork, scene.elapsedTime);
       }
+      if (scene.state === GAME_STATES.LEVEL_COMPLETE) {
+        this._drawPurificationMandala(ctx, targets, scene.elapsedTime, reducedMotion);
+      }
+      this._drawGlowPulses(ctx, scene.glowPulses ?? []);
       this._drawBurstParticles(ctx, scene.burstParticles ?? []);
     }
 
     ctx.restore();
   }
 
-  _drawMidnightBackdrop(ctx, elapsedTime) {
+  _drawMidnightBackdrop(ctx, elapsedTime, reducedMotion = false) {
     const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
     bg.addColorStop(0, PALETTE.midnightDeep);
     bg.addColorStop(0.55, PALETTE.midnightMid);
@@ -131,7 +138,7 @@ export class Renderer {
 
     const cx = LOGICAL_WIDTH / 2;
     const cy = LOGICAL_HEIGHT / 2;
-    const pulse = 0.92 + Math.sin(elapsedTime * 0.6) * 0.08;
+    const pulse = reducedMotion ? 0.96 : 0.92 + Math.sin(elapsedTime * 0.6) * 0.08;
 
     const aura = ctx.createRadialGradient(cx, cy, 20, cx, cy, 480 * pulse);
     aura.addColorStop(0, 'rgba(79, 240, 255, 0.14)');
@@ -142,13 +149,13 @@ export class Renderer {
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   }
 
-  _drawRoseWindow(ctx, elapsedTime, isPlaying) {
+  _drawRoseWindow(ctx, elapsedTime, isPlaying, reducedMotion = false) {
     const cx = LOGICAL_WIDTH / 2;
     const cy = isPlaying ? LOGICAL_HEIGHT / 2 + 10 : LOGICAL_HEIGHT / 2;
     const petals = AMBIENT_CONFIG.roseWindowPetals;
     const outerR = AMBIENT_CONFIG.roseWindowOuterRadius;
     const innerR = AMBIENT_CONFIG.roseWindowInnerRadius;
-    const rot = elapsedTime * AMBIENT_CONFIG.baseRotationSpeed;
+    const rot = reducedMotion ? 0 : elapsedTime * AMBIENT_CONFIG.baseRotationSpeed;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -238,9 +245,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawAmbientParticles(ctx, particles, elapsedTime) {
+  _drawAmbientParticles(ctx, particles, elapsedTime, reducedMotion = false) {
     for (const p of particles) {
-      const twinkle = 0.45 + 0.55 * Math.sin(elapsedTime * p.twinkleSpeed + p.phase);
+      const twinkle = reducedMotion
+        ? 0.72
+        : 0.45 + 0.55 * Math.sin(elapsedTime * p.twinkleSpeed + p.phase);
       const alpha = p.baseAlpha * twinkle;
 
       ctx.save();
@@ -457,7 +466,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawAlembic(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false, heat = null) {
+  _drawAlembic(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false, heat = null, reducedMotion = false) {
     const { x, y, radius, isSelected, isHovered, selectionPulse } = alembic;
     const networkAligned = Boolean(isPuzzleStateValid);
     const active = isSelected || networkAligned;
@@ -473,8 +482,11 @@ export class Renderer {
 
     // Thermal / selection ambient halo
     if (active || isHovered || heatRatio > 0.15) {
-      const thermalPulse =
-        isCritical || isOverheated ? Math.sin(elapsedTime * 7) * 6 : Math.sin(elapsedTime * 3) * 3;
+      const thermalPulse = reducedMotion
+        ? 0
+        : isCritical || isOverheated
+          ? Math.sin(elapsedTime * 7) * 6
+          : Math.sin(elapsedTime * 3) * 3;
       const haloRadius = radius + 22 + thermalPulse + heatRatio * 14;
       const haloColor =
         isCritical || isOverheated
@@ -861,7 +873,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawRails(ctx, rails, elapsedTime) {
+  _drawRails(ctx, rails, elapsedTime, reducedMotion = false) {
     for (const rail of rails) {
       const { x1, y1, x2, y2, isValid, isConducting, flowOffset, collisionPulse } = rail;
       const mid = rail.getMidpoint();
@@ -879,7 +891,7 @@ export class Renderer {
 
       if (!isValid) {
         // Invalid colliding rail: pulsing crimson core & oscillating overload wave
-        const pulse = 0.65 + 0.35 * Math.sin(collisionPulse);
+        const pulse = reducedMotion ? 0.85 : 0.65 + 0.35 * Math.sin(collisionPulse);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
@@ -900,10 +912,11 @@ export class Renderer {
         ctx.beginPath();
         for (let i = 0; i <= segments; i += 1) {
           const t = i / segments;
+          const phase = reducedMotion ? 0 : elapsedTime * 18;
           const jitter =
             i === 0 || i === segments
               ? 0
-              : Math.sin(t * Math.PI * 5 + elapsedTime * 18) * 5.5;
+              : Math.sin(t * Math.PI * 5 + phase) * 5.5;
           const px = x1 + dx * t + nx * jitter;
           const py = y1 + dy * t + ny * jitter;
           if (i === 0) ctx.moveTo(px, py);
@@ -957,15 +970,15 @@ export class Renderer {
     }
   }
 
-  _drawNodes(ctx, nodes, elapsedTime) {
+  _drawNodes(ctx, nodes, elapsedTime, reducedMotion = false) {
     for (const node of nodes) {
       const meta = node.getChargeMeta();
       const shakeX =
-        node.collisionShakeTimer > 0
+        !reducedMotion && node.collisionShakeTimer > 0
           ? Math.sin(elapsedTime * 55) * 4 * (node.collisionShakeTimer / 0.45)
           : 0;
       const shakeY =
-        node.collisionShakeTimer > 0
+        !reducedMotion && node.collisionShakeTimer > 0
           ? Math.cos(elapsedTime * 48) * 3 * (node.collisionShakeTimer / 0.45)
           : 0;
 
@@ -1080,6 +1093,76 @@ export class Renderer {
       ctx.fillStyle = node.isConflicting ? RAIL_CONFIG.conflictAccent : '#e5ecff';
       ctx.fillText(`${node.label} ${meta.symbol}`, 0, node.radius + 15);
 
+      ctx.restore();
+    }
+  }
+
+  _drawHeatShimmer(ctx, alembic, heat, elapsedTime, reducedMotion = false) {
+    if (!heat || reducedMotion) {
+      return;
+    }
+    const heatRatio = heat.getHeatRatio();
+    if (heatRatio < 0.6) {
+      return;
+    }
+    const intensity = Math.min(1, (heatRatio - 0.6) / 0.4);
+    const { x, y, radius } = alembic;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = heatRatio >= 0.8 ? 'rgba(255, 77, 109, 0.35)' : 'rgba(255, 183, 3, 0.28)';
+    ctx.lineWidth = 1.6;
+
+    for (let i = 0; i < 3; i += 1) {
+      const rise = ((elapsedTime * 0.7 + i * 0.33) % 1) * 42;
+      const alpha = Math.sin(((rise / 42) * Math.PI)) * intensity * 0.65;
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.beginPath();
+      const waveY = -radius - 6 - rise;
+      for (let s = -22; s <= 22; s += 4) {
+        const wy = waveY + Math.sin(s * 0.25 + elapsedTime * 8 + i * 2) * 3.2;
+        if (s === -22) ctx.moveTo(s, wy);
+        else ctx.lineTo(s, wy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawPurificationMandala(ctx, targets, elapsedTime, reducedMotion = false) {
+    for (const target of targets) {
+      const { x, y, radius } = target.alembic;
+      ctx.save();
+      ctx.translate(x, y);
+      const rings = reducedMotion ? 1 : 2;
+      for (let i = 0; i < rings; i += 1) {
+        const progress = reducedMotion ? 0.5 : (elapsedTime * 0.55 + i * 0.5) % 1;
+        ctx.globalAlpha = Math.max(0, 0.55 * (1 - progress));
+        ctx.strokeStyle = i % 2 === 0 ? PALETTE.gold : PALETTE.cyan;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 16 + progress * 95, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawGlowPulses(ctx, glowPulses) {
+    for (const pulse of glowPulses) {
+      const progress = pulse.life / pulse.maxLife;
+      const alpha = Math.max(0, (1 - progress) * 0.72);
+      const radius = pulse.startRadius + (pulse.endRadius - pulse.startRadius) * progress;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = pulse.color;
+      ctx.shadowColor = pulse.color;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.6 * (1 - progress * 0.5);
+      ctx.beginPath();
+      ctx.arc(pulse.x, pulse.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   }

@@ -1,31 +1,22 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
+import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
- * Manages DOM screens, buttons, Phase 04/06 HUD telemetry, Phase 05 tutorial panel,
- * Phase 07 Pause / Level Complete / Game Over overlays, and error fallback views.
+ * Manages DOM screens, buttons, Phase 04/06/08 HUD telemetry, Level Selection,
+ * Settings, Credits, Help, Pause, Level Complete, Game Over, and error fallback views.
  */
 export class UIManager {
   /**
    * @param {object} callbacks
-   * @param {() => void} callbacks.onPlayLevel1
-   * @param {() => void} callbacks.onPlayLevel2
-   * @param {() => void} [callbacks.onReset]
-   * @param {() => void} [callbacks.onPause]
-   * @param {() => void} [callbacks.onResume]
-   * @param {() => void} [callbacks.onCycleCharge]
-   * @param {() => void} [callbacks.onRotateAxis]
-   * @param {() => void} [callbacks.onSwitchTarget]
-   * @param {() => void} [callbacks.onSkipTutorial]
-   * @param {() => void} [callbacks.onContinueLevel]
-   * @param {() => void} callbacks.onOpenHelp
-   * @param {() => void} callbacks.onCloseHelp
-   * @param {() => void} callbacks.onReturnToMenu
    */
   constructor(callbacks) {
     this.callbacks = callbacks;
 
     this.elements = {
       mainMenu: document.getElementById('main-menu'),
+      levelSelectModal: document.getElementById('level-select-modal'),
+      settingsModal: document.getElementById('settings-modal'),
+      creditsModal: document.getElementById('credits-modal'),
       helpModal: document.getElementById('help-modal'),
       pauseModal: document.getElementById('pause-modal'),
       overheatModal: document.getElementById('overheat-modal'),
@@ -38,8 +29,33 @@ export class UIManager {
       errorMessage: document.getElementById('error-message'),
 
       btnPlay: document.getElementById('btn-play'),
-      btnPlayLevel2: document.getElementById('btn-play-level2'),
+      btnLevelSelect: document.getElementById('btn-level-select'),
       btnHelp: document.getElementById('btn-help'),
+      btnSettings: document.getElementById('btn-settings'),
+      btnCredits: document.getElementById('btn-credits'),
+
+      btnSelectLevel1: document.getElementById('btn-select-level1'),
+      btnSelectLevel2: document.getElementById('btn-select-level2'),
+      btnLevelSelectClose: document.getElementById('btn-level-select-close'),
+      btnLevelSelectBack: document.getElementById('btn-level-select-back'),
+      lvl1StatusBadge: document.getElementById('lvl1-status-badge'),
+      lvl2StatusBadge: document.getElementById('lvl2-status-badge'),
+      lvl1BestTime: document.getElementById('lvl1-best-time'),
+      lvl2BestTime: document.getElementById('lvl2-best-time'),
+
+      btnSettingsClose: document.getElementById('btn-settings-close'),
+      btnSettingsBack: document.getElementById('btn-settings-back'),
+      settingMusicVolume: document.getElementById('setting-music-volume'),
+      settingMusicVolumeVal: document.getElementById('setting-music-volume-val'),
+      settingSfxVolume: document.getElementById('setting-sfx-volume'),
+      settingSfxVolumeVal: document.getElementById('setting-sfx-volume-val'),
+      settingMusicMute: document.getElementById('setting-music-mute'),
+      settingSfxMute: document.getElementById('setting-sfx-mute'),
+      settingReducedMotion: document.getElementById('setting-reduced-motion'),
+
+      btnCreditsClose: document.getElementById('btn-credits-close'),
+      btnCreditsBack: document.getElementById('btn-credits-back'),
+
       btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
       btnHudRotateAxis: document.getElementById('btn-hud-rotate-axis'),
       btnHudPause: document.getElementById('btn-hud-pause'),
@@ -50,6 +66,7 @@ export class UIManager {
       btnHelpCloseIcon: document.getElementById('btn-help-close-icon'),
       btnPauseResume: document.getElementById('btn-pause-resume'),
       btnPauseRestart: document.getElementById('btn-pause-restart'),
+      btnPauseSettings: document.getElementById('btn-pause-settings'),
       btnPauseMenu: document.getElementById('btn-pause-menu'),
       btnOverheatRestart: document.getElementById('btn-overheat-restart'),
       btnOverheatMenu: document.getElementById('btn-overheat-menu'),
@@ -115,6 +132,9 @@ export class UIManager {
   _validateElements() {
     const requiredKeys = [
       'mainMenu',
+      'levelSelectModal',
+      'settingsModal',
+      'creditsModal',
       'helpModal',
       'pauseModal',
       'overheatModal',
@@ -123,8 +143,23 @@ export class UIManager {
       'tutorialPanel',
       'dualTargetPanel',
       'btnPlay',
-      'btnPlayLevel2',
+      'btnLevelSelect',
       'btnHelp',
+      'btnSettings',
+      'btnCredits',
+      'btnSelectLevel1',
+      'btnSelectLevel2',
+      'btnLevelSelectClose',
+      'btnLevelSelectBack',
+      'btnSettingsClose',
+      'btnSettingsBack',
+      'settingMusicVolume',
+      'settingSfxVolume',
+      'settingMusicMute',
+      'settingSfxMute',
+      'settingReducedMotion',
+      'btnCreditsClose',
+      'btnCreditsBack',
       'btnHudCycleCharge',
       'btnHudRotateAxis',
       'btnHudPause',
@@ -135,6 +170,7 @@ export class UIManager {
       'btnHelpCloseIcon',
       'btnPauseResume',
       'btnPauseRestart',
+      'btnPauseSettings',
       'btnPauseMenu',
       'btnOverheatRestart',
       'btnOverheatMenu',
@@ -152,96 +188,96 @@ export class UIManager {
     }
   }
 
+  _bindButton(button, handler) {
+    button.addEventListener('click', () => {
+      this.callbacks.onButtonClick?.();
+      handler?.();
+    });
+  }
+
   _bindEvents() {
-    this.elements.btnPlay.addEventListener('click', () => {
-      this.callbacks.onPlayLevel1?.();
+    this._bindButton(this.elements.btnPlay, () => this.callbacks.onPlay?.());
+    this._bindButton(this.elements.btnLevelSelect, () => this.callbacks.onOpenLevelSelect?.());
+    this._bindButton(this.elements.btnHelp, () => this.callbacks.onOpenHelp?.());
+    this._bindButton(this.elements.btnSettings, () => this.callbacks.onOpenSettings?.());
+    this._bindButton(this.elements.btnCredits, () => this.callbacks.onOpenCredits?.());
+
+    this._bindButton(this.elements.btnSelectLevel1, () => this.callbacks.onPlayLevel1?.());
+    this._bindButton(this.elements.btnSelectLevel2, () => this.callbacks.onPlayLevel2?.());
+    this._bindButton(this.elements.btnLevelSelectClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnLevelSelectBack, () => this.callbacks.onCloseOverlay?.());
+
+    this._bindButton(this.elements.btnSettingsClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnSettingsBack, () => this.callbacks.onCloseOverlay?.());
+
+    this._bindButton(this.elements.btnCreditsClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnCreditsBack, () => this.callbacks.onCloseOverlay?.());
+
+    this._bindButton(this.elements.btnHudCycleCharge, () => this.callbacks.onCycleCharge?.());
+    this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.());
+    this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.());
+    this._bindButton(this.elements.btnHudReset, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnHudHelp, () => this.callbacks.onOpenHelp?.());
+    this._bindButton(this.elements.btnHudMenu, () => this.callbacks.onReturnToMenu?.());
+
+    this._bindButton(this.elements.btnPauseResume, () => this.callbacks.onResume?.());
+    this._bindButton(this.elements.btnPauseRestart, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnPauseSettings, () => this.callbacks.onOpenSettings?.());
+    this._bindButton(this.elements.btnPauseMenu, () => this.callbacks.onReturnToMenu?.());
+
+    this._bindButton(this.elements.btnSkipTutorial, () => this.callbacks.onSkipTutorial?.());
+    this._bindButton(this.elements.btnSwitchTarget, () => this.callbacks.onSwitchTarget?.());
+
+    this._bindButton(this.elements.btnHelpBack, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnHelpCloseIcon, () => this.callbacks.onCloseOverlay?.());
+
+    this._bindButton(this.elements.btnOverheatRestart, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnOverheatMenu, () => this.callbacks.onReturnToMenu?.());
+
+    this._bindButton(this.elements.btnCompleteContinue, () => this.callbacks.onContinueLevel?.());
+    this._bindButton(this.elements.btnCompleteReplay, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnCompleteMenu, () => this.callbacks.onReturnToMenu?.());
+
+    // Settings inputs
+    this.elements.settingMusicVolume.addEventListener('input', (e) => {
+      const val = Number(e.target.value) / 100;
+      this.callbacks.onUpdateSettings?.({ musicVolume: val });
     });
 
-    this.elements.btnPlayLevel2.addEventListener('click', () => {
-      this.callbacks.onPlayLevel2?.();
+    this.elements.settingSfxVolume.addEventListener('input', (e) => {
+      const val = Number(e.target.value) / 100;
+      this.callbacks.onUpdateSettings?.({ sfxVolume: val });
     });
 
-    this.elements.btnHelp.addEventListener('click', () => {
-      this.callbacks.onOpenHelp?.();
+    this.elements.settingMusicMute.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ musicMuted: e.target.checked });
     });
 
-    this.elements.btnHudCycleCharge.addEventListener('click', () => {
-      this.callbacks.onCycleCharge?.();
+    this.elements.settingSfxMute.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ sfxMuted: e.target.checked });
     });
 
-    this.elements.btnHudRotateAxis.addEventListener('click', () => {
-      this.callbacks.onRotateAxis?.();
+    this.elements.settingReducedMotion.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ reducedMotion: e.target.checked });
     });
 
-    this.elements.btnHudPause.addEventListener('click', () => {
-      this.callbacks.onPause?.();
-    });
-
-    this.elements.btnHudReset.addEventListener('click', () => {
-      this.callbacks.onReset?.();
-    });
-
-    this.elements.btnHudHelp.addEventListener('click', () => {
-      this.callbacks.onOpenHelp?.();
-    });
-
-    this.elements.btnHudMenu.addEventListener('click', () => {
-      this.callbacks.onReturnToMenu?.();
-    });
-
-    this.elements.btnPauseResume.addEventListener('click', () => {
-      this.callbacks.onResume?.();
-    });
-
-    this.elements.btnPauseRestart.addEventListener('click', () => {
-      this.callbacks.onReset?.();
-    });
-
-    this.elements.btnPauseMenu.addEventListener('click', () => {
-      this.callbacks.onReturnToMenu?.();
-    });
-
-    this.elements.btnSkipTutorial.addEventListener('click', () => {
-      this.callbacks.onSkipTutorial?.();
-    });
-
-    this.elements.btnSwitchTarget.addEventListener('click', () => {
-      this.callbacks.onSwitchTarget?.();
-    });
-
-    this.elements.btnHelpBack.addEventListener('click', () => {
-      this.callbacks.onCloseHelp?.();
-    });
-
-    this.elements.btnHelpCloseIcon.addEventListener('click', () => {
-      this.callbacks.onCloseHelp?.();
-    });
-
-    this.elements.btnOverheatRestart.addEventListener('click', () => {
-      this.callbacks.onReset?.();
-    });
-
-    this.elements.btnOverheatMenu.addEventListener('click', () => {
-      this.callbacks.onReturnToMenu?.();
-    });
-
-    this.elements.btnCompleteContinue.addEventListener('click', () => {
-      this.callbacks.onContinueLevel?.();
-    });
-
-    this.elements.btnCompleteReplay.addEventListener('click', () => {
-      this.callbacks.onReset?.();
-    });
-
-    this.elements.btnCompleteMenu.addEventListener('click', () => {
-      this.callbacks.onReturnToMenu?.();
-    });
-
-    this.elements.helpModal.addEventListener('click', (event) => {
-      if (event.target === this.elements.helpModal) {
-        this.callbacks.onCloseHelp?.();
-      }
-    });
+    // Backdrop click closes overlay modals cleanly
+    for (const modalEl of [
+      this.elements.helpModal,
+      this.elements.levelSelectModal,
+      this.elements.settingsModal,
+      this.elements.creditsModal,
+    ]) {
+      modalEl.addEventListener('click', (event) => {
+        if (event.target === modalEl) {
+          this.callbacks.onButtonClick?.();
+          this.callbacks.onCloseOverlay?.();
+        }
+      });
+    }
   }
 
   /**
@@ -256,19 +292,22 @@ export class UIManager {
     const isGameOver = state === GAME_STATES.GAME_OVER;
     const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
     const isHelp = state === GAME_STATES.HELP;
+    const isLevelSelect = state === GAME_STATES.LEVEL_SELECT;
+    const isSettings = state === GAME_STATES.SETTINGS;
+    const isCredits = state === GAME_STATES.CREDITS;
 
-    const showMenu = isMenu || (isHelp && underlyingState === GAME_STATES.MENU);
-    const showHud =
-      isPlaying ||
-      isPaused ||
-      isGameOver ||
-      isLevelComplete ||
-      (isHelp &&
-        (underlyingState === GAME_STATES.LEVEL_1 ||
-          underlyingState === GAME_STATES.LEVEL_2 ||
-          underlyingState === GAME_STATES.PAUSED ||
-          underlyingState === GAME_STATES.GAME_OVER ||
-          underlyingState === GAME_STATES.LEVEL_COMPLETE));
+    const isModalFromMenu =
+      (isHelp || isLevelSelect || isSettings || isCredits) && underlyingState === GAME_STATES.MENU;
+    const isModalFromGame =
+      (isHelp || isSettings) &&
+      (underlyingState === GAME_STATES.LEVEL_1 ||
+        underlyingState === GAME_STATES.LEVEL_2 ||
+        underlyingState === GAME_STATES.PAUSED ||
+        underlyingState === GAME_STATES.GAME_OVER ||
+        underlyingState === GAME_STATES.LEVEL_COMPLETE);
+
+    const showMenu = isMenu || isModalFromMenu;
+    const showHud = isPlaying || isPaused || isGameOver || isLevelComplete || isModalFromGame;
 
     this.elements.mainMenu.classList.toggle('is-hidden', !showMenu);
     this.elements.gameHud.classList.toggle('is-hidden', !showHud);
@@ -279,11 +318,14 @@ export class UIManager {
     this.elements.overheatModal.classList.toggle('is-hidden', !isGameOver);
     this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
+    this.elements.levelSelectModal.classList.toggle('is-hidden', !isLevelSelect);
+    this.elements.settingsModal.classList.toggle('is-hidden', !isSettings);
+    this.elements.creditsModal.classList.toggle('is-hidden', !isCredits);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
   }
 
   /**
-   * Updates HUD telemetry, dual heat meters, tutorial/dual panels, pause & completion modals.
+   * Updates HUD telemetry, level cards, settings controls, and completion/pause modals.
    * @param {object} telemetry
    */
   updateHud({
@@ -300,6 +342,8 @@ export class UIManager {
     isNetworkAligned,
     railsValid,
     conflictCount,
+    settings,
+    progress,
     heatA,
     heatB,
     targetAStatus,
@@ -376,6 +420,14 @@ export class UIManager {
       });
     }
 
+    if (settings) {
+      this._syncSettingsUI(settings);
+    }
+
+    if (progress) {
+      this._syncLevelSelectUI(progress);
+    }
+
     if (this.elements.pauseLevelName && levelTitle) {
       this.elements.pauseLevelName.textContent = levelTitle;
     }
@@ -420,6 +472,52 @@ export class UIManager {
 
     if (this.elements.hudPhaseLabel && levelTitle) {
       this.elements.hudPhaseLabel.textContent = levelTitle;
+    }
+  }
+
+  _syncSettingsUI(settings) {
+    const musicPct = Math.round((settings.musicVolume ?? 0.55) * 100);
+    const sfxPct = Math.round((settings.sfxVolume ?? 0.7) * 100);
+
+    this.elements.settingMusicVolume.value = String(musicPct);
+    this.elements.settingMusicVolumeVal.textContent = `${musicPct}%`;
+
+    this.elements.settingSfxVolume.value = String(sfxPct);
+    this.elements.settingSfxVolumeVal.textContent = `${sfxPct}%`;
+
+    this.elements.settingMusicMute.checked = Boolean(settings.musicMuted);
+    this.elements.settingSfxMute.checked = Boolean(settings.sfxMuted);
+    this.elements.settingReducedMotion.checked = Boolean(settings.reducedMotion);
+  }
+
+  _syncLevelSelectUI(progress) {
+    const p1 = progress[LEVEL_ONE_TUTORIAL.id];
+    const p2 = progress[LEVEL_TWO_DUAL_TARGET.id];
+
+    if (this.elements.lvl1StatusBadge) {
+      this.elements.lvl1StatusBadge.textContent = p1?.completed ? 'Completed ✓' : 'Not Completed';
+      this.elements.lvl1StatusBadge.classList.toggle('is-completed', Boolean(p1?.completed));
+    }
+    if (this.elements.lvl1BestTime) {
+      this.elements.lvl1BestTime.textContent = p1?.bestTimeText
+        ? `Best Time: ${p1.bestTimeText}`
+        : 'Best Time: —';
+    }
+    if (this.elements.btnSelectLevel1) {
+      this.elements.btnSelectLevel1.textContent = p1?.completed ? 'Replay Level 1' : 'Play Level 1';
+    }
+
+    if (this.elements.lvl2StatusBadge) {
+      this.elements.lvl2StatusBadge.textContent = p2?.completed ? 'Completed ✓' : 'Not Completed';
+      this.elements.lvl2StatusBadge.classList.toggle('is-completed', Boolean(p2?.completed));
+    }
+    if (this.elements.lvl2BestTime) {
+      this.elements.lvl2BestTime.textContent = p2?.bestTimeText
+        ? `Best Time: ${p2.bestTimeText}`
+        : 'Best Time: —';
+    }
+    if (this.elements.btnSelectLevel2) {
+      this.elements.btnSelectLevel2.textContent = p2?.completed ? 'Replay Level 2' : 'Play Level 2';
     }
   }
 
@@ -582,6 +680,9 @@ export class UIManager {
       this.elements.errorMessage.textContent = message;
     }
     this.elements.mainMenu?.classList.add('is-hidden');
+    this.elements.levelSelectModal?.classList.add('is-hidden');
+    this.elements.settingsModal?.classList.add('is-hidden');
+    this.elements.creditsModal?.classList.add('is-hidden');
     this.elements.gameHud?.classList.add('is-hidden');
     this.elements.helpModal?.classList.add('is-hidden');
     this.elements.pauseModal?.classList.add('is-hidden');

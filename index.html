@@ -170,23 +170,31 @@
             and distill pure elixirs without shattering the vessel.
           </p>
 
-          <nav class="menu-actions" aria-label="Main Menu">
-            <button id="btn-play" type="button" class="btn btn-primary btn-lg">
+          <nav class="menu-actions menu-actions-grid" aria-label="Main Menu">
+            <button id="btn-play" type="button" class="btn btn-primary btn-lg menu-btn-full">
               <span class="btn-ornament" aria-hidden="true">✦</span>
-              <span>Level 1 · Guided Tutorial</span>
+              <span>Play</span>
             </button>
-            <button id="btn-play-level2" type="button" class="btn btn-secondary btn-lg">
-              <span class="btn-ornament" aria-hidden="true">✧</span>
-              <span>Level 2 · Dual-Target Challenge</span>
+            <button id="btn-level-select" type="button" class="btn btn-secondary btn-md">
+              <span class="btn-ornament" aria-hidden="true">❖</span>
+              <span>Level Selection</span>
             </button>
-            <button id="btn-help" type="button" class="btn btn-secondary btn-lg">
+            <button id="btn-help" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">◈</span>
-              <span>Controls / Help</span>
+              <span>Controls</span>
+            </button>
+            <button id="btn-settings" type="button" class="btn btn-secondary btn-md">
+              <span class="btn-ornament" aria-hidden="true">⚙</span>
+              <span>Settings</span>
+            </button>
+            <button id="btn-credits" type="button" class="btn btn-secondary btn-md">
+              <span class="btn-ornament" aria-hidden="true">✧</span>
+              <span>Credits</span>
             </button>
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 07 · Win, Lose, Pause &amp; State System</span>
+            <span class="version-badge">Phase 08 · Menus, Sound &amp; Visual Effects</span>
           </div>
         </div>
       </main>
@@ -294,6 +302,9 @@
             <button id="btn-pause-restart" type="button" class="btn btn-secondary btn-lg">
               Restart Level
             </button>
+            <button id="btn-pause-settings" type="button" class="btn btn-secondary btn-lg">
+              Settings
+            </button>
             <button id="btn-pause-menu" type="button" class="btn btn-ghost btn-lg">
               Main Menu
             </button>
@@ -363,6 +374,190 @@
             </button>
             <button id="btn-complete-menu" type="button" class="btn btn-ghost btn-lg">
               Main Menu
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Selection Modal -->
+      <section
+        id="level-select-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="level-select-title"
+      >
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Sanctuary Chambers</p>
+              <h2 id="level-select-title" class="modal-title">Level Selection</h2>
+            </div>
+            <button id="btn-level-select-close" type="button" class="btn-icon" aria-label="Close level selection">
+              ✕
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <div class="level-select-grid">
+              <article class="level-card">
+                <div class="level-card-top">
+                  <span class="difficulty-badge">Apprentice · Guided Tutorial</span>
+                  <span id="lvl1-status-badge" class="completion-badge">Not Completed</span>
+                </div>
+                <h3 class="level-card-title">Level 1 · The First Distillation</h3>
+                <p class="level-card-desc">
+                  Learn shard snapping, symmetry axis alignment, node polarity, rail safety, and thermal equilibrium.
+                </p>
+                <div class="level-card-footer">
+                  <span id="lvl1-best-time" class="best-time-label">Best Time: —</span>
+                  <button id="btn-select-level1" type="button" class="btn btn-primary btn-sm">
+                    Play Level 1
+                  </button>
+                </div>
+              </article>
+
+              <article class="level-card">
+                <div class="level-card-top">
+                  <span class="difficulty-badge is-adept">Adept · Dual-Target Challenge</span>
+                  <span id="lvl2-status-badge" class="completion-badge">Not Completed</span>
+                </div>
+                <h3 class="level-card-title">Level 2 · Twin Rose Crucibles</h3>
+                <p class="level-card-desc">
+                  Isolate pure elixirs in both Target A (45°) and Target B (135°) across split rail lanes under higher heat.
+                </p>
+                <div class="level-card-footer">
+                  <span id="lvl2-best-time" class="best-time-label">Best Time: —</span>
+                  <button id="btn-select-level2" type="button" class="btn btn-primary btn-sm">
+                    Play Level 2
+                  </button>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-level-select-back" type="button" class="btn btn-secondary">
+              Back
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Modal -->
+      <section
+        id="settings-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
+        <div class="modal-card settings-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Alembic Calibration</p>
+              <h2 id="settings-title" class="modal-title">Settings</h2>
+            </div>
+            <button id="btn-settings-close" type="button" class="btn-icon" aria-label="Close settings">
+              ✕
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <label for="setting-music-volume" class="setting-label">Music Volume</label>
+                  <span id="setting-music-volume-val" class="setting-value">55%</span>
+                </div>
+                <input
+                  id="setting-music-volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="55"
+                  class="setting-slider"
+                />
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <label for="setting-sfx-volume" class="setting-label">Sound Effects Volume</label>
+                  <span id="setting-sfx-volume-val" class="setting-value">70%</span>
+                </div>
+                <input
+                  id="setting-sfx-volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="70"
+                  class="setting-slider"
+                />
+              </div>
+
+              <label class="setting-toggle-row" for="setting-music-mute">
+                <span class="setting-label">Mute Background Music</span>
+                <input id="setting-music-mute" type="checkbox" class="setting-checkbox" />
+              </label>
+
+              <label class="setting-toggle-row" for="setting-sfx-mute">
+                <span class="setting-label">Mute Sound Effects</span>
+                <input id="setting-sfx-mute" type="checkbox" class="setting-checkbox" />
+              </label>
+
+              <label class="setting-toggle-row" for="setting-reduced-motion">
+                <span class="setting-label">Reduced Motion Mode</span>
+                <input id="setting-reduced-motion" type="checkbox" class="setting-checkbox" />
+              </label>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-settings-back" type="button" class="btn btn-primary">
+              Done
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Credits Modal -->
+      <section
+        id="credits-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="credits-title"
+      >
+        <div class="modal-card credits-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Grimoire &amp; Craft</p>
+              <h2 id="credits-title" class="modal-title">Credits</h2>
+            </div>
+            <button id="btn-credits-close" type="button" class="btn-icon" aria-label="Close credits">
+              ✕
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <article class="help-panel">
+              <h3>Kaleido Alembic</h3>
+              <p class="credits-text">
+                An original educational puzzle game built with HTML5 Canvas 2D, CSS3, and modular vanilla JavaScript ES modules.
+              </p>
+            </article>
+            <article class="help-panel">
+              <h3>Audio &amp; Visual Craft</h3>
+              <p class="credits-text">
+                Original procedural ambient music and crystalline sound effects synthesized via Web Audio API.
+                Stained-glass rose window geometry, symmetry-shard networks, and thermal effects rendered natively on Canvas 2D.
+              </p>
+            </article>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-credits-back" type="button" class="btn btn-primary">
+              Return
             </button>
           </div>
         </div>

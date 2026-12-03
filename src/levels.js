@@ -7,6 +7,8 @@ import { ALEMBIC_DEFAULTS, PALETTE, SYMMETRY_CONFIG, CHARGE_TYPES, HEAT_CONFIG }
 export const LEVEL_ONE_TUTORIAL = Object.freeze({
   id: 'level-01',
   title: 'Level 1 · The First Distillation',
+  difficulty: 'Apprentice · Guided Tutorial',
+  description: 'A calm stained-glass sanctuary introducing symmetry shards, charged nodes, and thermal control.',
   hasTutorial: true,
   heatConfig: HEAT_CONFIG,
   targets: [
@@ -90,6 +92,8 @@ export const LEVEL_ONE_TUTORIAL = Object.freeze({
 export const LEVEL_TWO_DUAL_TARGET = Object.freeze({
   id: 'level-02',
   title: 'Level 2 · Twin Rose Crucibles',
+  difficulty: 'Adept · Dual-Target Challenge',
+  description: 'Harmonize twin crucibles on 45° and 135° symmetry axes across split rail lanes under higher thermal flux.',
   hasTutorial: false,
   heatConfig: Object.freeze({
     ...HEAT_CONFIG,

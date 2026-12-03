@@ -9,8 +9,11 @@ import {
   NODE_CONFIG,
   CHARGE_TYPES,
   HEAT_STATES,
+  STORAGE_KEYS,
+  DEFAULT_SETTINGS,
 } from './config.js';
 import { GameStateManager } from './stateManager.js';
+import { SoundManager } from './sound.js';
 import { Alembic } from './alembic.js';
 import { SymmetryNetwork } from './shards.js';
 import { PlayerState } from './player.js';
@@ -73,10 +76,16 @@ export class Game {
 
     this.particles = createAmbientParticles(AMBIENT_CONFIG.particleCount);
     this.burstParticles = [];
+    this.glowPulses = [];
     this.player = new PlayerState();
     this.nodes = new NodeRegistry();
     this.rails = new RailNetwork();
     this.tutorial = new TutorialManager();
+
+    this.settings = this._loadSettings();
+    this.progress = this._loadProgress();
+    this.sound = new SoundManager(this.settings);
+    this._applyReducedMotionClass();
 
     this.currentLevelId = LEVEL_ONE_TUTORIAL.id;
     this.level = getLevelDefinition(this.currentLevelId);
@@ -92,10 +101,82 @@ export class Game {
 
     this._onLoopFrame = this._loop.bind(this);
     this._onResize = this._handleResize.bind(this);
+    this._onFirstGesture = this._handleFirstGesture.bind(this);
     this._resizeObserver = null;
 
     this._bindResizeListeners();
     this._syncUI();
+  }
+
+  _loadSettings() {
+    try {
+      const raw = window.localStorage?.getItem(STORAGE_KEYS.settings);
+      if (!raw) {
+        return { ...DEFAULT_SETTINGS };
+      }
+      const parsed = JSON.parse(raw);
+      return {
+        musicVolume:
+          typeof parsed.musicVolume === 'number' ? parsed.musicVolume : DEFAULT_SETTINGS.musicVolume,
+        sfxVolume:
+          typeof parsed.sfxVolume === 'number' ? parsed.sfxVolume : DEFAULT_SETTINGS.sfxVolume,
+        musicMuted: Boolean(parsed.musicMuted),
+        sfxMuted: Boolean(parsed.sfxMuted),
+        reducedMotion: Boolean(parsed.reducedMotion),
+      };
+    } catch {
+      return { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  _saveSettings() {
+    try {
+      window.localStorage?.setItem(STORAGE_KEYS.settings, JSON.stringify(this.settings));
+    } catch {
+      // Ignore storage write errors in restricted environments.
+    }
+  }
+
+  _loadProgress() {
+    try {
+      const raw = window.localStorage?.getItem(STORAGE_KEYS.progress);
+      if (!raw) {
+        return {};
+      }
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  _saveLevelCompletion(levelId, timeSeconds, timeText) {
+    const prev = this.progress[levelId];
+    const isBest = !prev || !Number.isFinite(prev.bestSeconds) || timeSeconds < prev.bestSeconds;
+    this.progress[levelId] = {
+      completed: true,
+      bestSeconds: isBest ? timeSeconds : prev.bestSeconds,
+      bestTimeText: isBest ? timeText : prev.bestTimeText,
+    };
+    try {
+      window.localStorage?.setItem(STORAGE_KEYS.progress, JSON.stringify(this.progress));
+    } catch {
+      // Ignore storage write errors.
+    }
+  }
+
+  _applyReducedMotionClass() {
+    document.body?.classList.toggle('is-reduced-motion', Boolean(this.settings.reducedMotion));
+  }
+
+  _handleFirstGesture() {
+    this.sound.unlock();
+    this._updateMusicDucking();
+  }
+
+  _updateMusicDucking() {
+    const ducked = !this.stateManager.isPlaying();
+    this.sound.setMusicDucked(ducked);
   }
 
   /**
@@ -141,6 +222,8 @@ export class Game {
 
   _bindResizeListeners() {
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('pointerdown', this._onFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', this._onFirstGesture, { once: true, passive: true });
 
     if (typeof ResizeObserver !== 'undefined') {
       this._resizeObserver = new ResizeObserver(() => this._handleResize());
@@ -180,9 +263,11 @@ export class Game {
    * @param {string} [levelId]
    */
   enterGame(levelId = this.currentLevelId) {
+    this.sound.unlock();
     this._endAllDrags();
     this._loadLevel(levelId);
     this.burstParticles = [];
+    this.glowPulses = [];
     this.player.reset();
     this.tutorial.reset();
     this.levelElapsedTime = 0;
@@ -192,11 +277,24 @@ export class Game {
     this.stateManager.startLevel(this.currentLevelId);
     this.input.clearTransient();
     this.canvas.style.cursor = 'default';
+    this._updateMusicDucking();
 
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
     this._syncUI();
+  }
+
+  /**
+   * Starts from Main Menu Play button (Level 1 by default, or Level 2 if Level 1 is complete).
+   */
+  playFromMenu() {
+    const nextId =
+      this.progress[LEVEL_ONE_TUTORIAL.id]?.completed &&
+      !this.progress[LEVEL_TWO_DUAL_TARGET.id]?.completed
+        ? LEVEL_TWO_DUAL_TARGET.id
+        : LEVEL_ONE_TUTORIAL.id;
+    this.enterGame(nextId);
   }
 
   /**
@@ -209,6 +307,7 @@ export class Game {
     this._endAllDrags();
     this.input.clearTransient();
     this.canvas.style.cursor = 'default';
+    this._updateMusicDucking();
     this._syncUI();
   }
 
@@ -220,6 +319,7 @@ export class Game {
       return;
     }
     this.input.clearTransient();
+    this._updateMusicDucking();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -245,33 +345,68 @@ export class Game {
     this.input.clearTransient();
     this.stateManager.toMenu();
     this.canvas.style.cursor = 'default';
+    this._updateMusicDucking();
     this._syncUI();
+  }
+
+  openLevelSelect() {
+    this._openModalScreen(GAME_STATES.LEVEL_SELECT);
+  }
+
+  openSettings() {
+    this._openModalScreen(GAME_STATES.SETTINGS);
+  }
+
+  openCredits() {
+    this._openModalScreen(GAME_STATES.CREDITS);
   }
 
   /**
    * Opens the Controls / Help modal while remembering the prior screen.
    */
   openHelp() {
-    if (!this.stateManager.openHelp()) {
+    this._openModalScreen(GAME_STATES.HELP);
+  }
+
+  _openModalScreen(modalState) {
+    if (!this.stateManager.openModal(modalState)) {
       return;
     }
     this._endAllDrags();
     this.input.clearTransient();
     this.canvas.style.cursor = 'default';
+    this._updateMusicDucking();
     this._syncUI();
   }
 
   /**
-   * Closes the Help modal and restores the previous screen.
+   * Closes the active overlay modal and restores the previous screen.
    */
   closeHelp() {
-    if (!this.stateManager.closeHelp()) {
+    if (!this.stateManager.closeModal()) {
       return;
     }
     this.input.clearTransient();
+    this._updateMusicDucking();
     if (this.stateManager.isPlaying() && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
+    this._syncUI();
+  }
+
+  /**
+   * Updates audio and accessibility settings and persists them locally.
+   * @param {object} partialSettings
+   */
+  updateSettings(partialSettings = {}) {
+    this.settings = {
+      ...this.settings,
+      ...partialSettings,
+    };
+    this.sound.unlock();
+    this.sound.applySettings(this.settings);
+    this._applyReducedMotionClass();
+    this._saveSettings();
     this._syncUI();
   }
 
@@ -463,6 +598,9 @@ export class Game {
     this.input.clearTransient();
     this.overheatedFlaskLabel = target.alembic.label;
     this.canvas.style.cursor = 'default';
+    this.sound.playOverheat();
+    this._updateMusicDucking();
+    this._spawnGlowPulse(target.alembic.x, target.alembic.y, target.alembic.radius + 10, 150, '#ff4d6d');
     this._spawnBurst('complete', target.alembic.x, target.alembic.y, '#ff4d6d');
     this._spawnBurst('collision', target.alembic.x, target.alembic.y, '#ffb703');
     this._syncUI();
@@ -475,7 +613,12 @@ export class Game {
     this._endAllDrags();
     this.input.clearTransient();
     this.canvas.style.cursor = 'default';
+    const timeText = this._formatDuration(this.levelElapsedTime);
+    this._saveLevelCompletion(this.currentLevelId, this.levelElapsedTime, timeText);
+    this.sound.playLevelComplete();
+    this._updateMusicDucking();
     for (const target of this.targets) {
+      this._spawnGlowPulse(target.alembic.x, target.alembic.y, target.alembic.radius + 12, 165, PALETTE.gold);
       this._spawnBurst('complete', target.alembic.x, target.alembic.y, PALETTE.gold);
       this._spawnBurst('complete', target.alembic.x, target.alembic.y, PALETTE.cyan);
     }
@@ -529,7 +672,7 @@ export class Game {
       ? `A: ${targetA.heat.getHeatPercent()}% (${targetA.heat.getCelsius()}°C) · B: ${targetB.heat.getHeatPercent()}% (${targetB.heat.getCelsius()}°C)`
       : `${targetA.heat.getHeatPercent()}% · ${targetA.heat.getCelsius()}°C (${targetA.heat.getThresholdLabel()})`;
 
-    this.ui.syncState(this.state, this.stateManager.returnStateFromHelp);
+    this.ui.syncState(this.state, this.stateManager.returnStateFromModal);
     this.ui.updateHud({
       levelId: this.currentLevelId,
       levelTitle: this.level.title,
@@ -545,6 +688,8 @@ export class Game {
       isNetworkAligned: this.isPuzzleStateValid(),
       railsValid: this.rails.isValid,
       conflictCount: this.rails.conflicts.length,
+      settings: { ...this.settings },
+      progress: this.progress,
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',
         percent: targetA.heat.getHeatPercent(),
@@ -633,6 +778,7 @@ export class Game {
     if (!this.stateManager.isPaused()) {
       this._updateAmbientParticles(dt);
       this._updateBurstParticles(dt);
+      this._updateGlowPulses(dt);
     }
 
     const transitioned = this._handleGlobalShortcuts();
@@ -666,7 +812,7 @@ export class Game {
     }
 
     if (this.input.wasKeyPressed('Escape')) {
-      if (this.state === GAME_STATES.HELP) {
+      if (this.stateManager.isModal()) {
         this.closeHelp();
         return true;
       }
@@ -915,6 +1061,15 @@ export class Game {
         if (effect.type === 'snap') {
           target.heat.applyCoolingRelief();
           this._setContextNote(`${target.label} shard locked — cooling ${target.alembic.label}.`, 1.8);
+          this.sound.playShardAlign();
+          this._spawnGlowPulse(effect.x, effect.y, 18, 56, PALETTE.gold);
+          this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+        } else if (effect.type === 'select') {
+          this.sound.playShardSelect();
+          this._spawnGlowPulse(effect.x, effect.y, 16, 46, effect.color);
+          this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+        } else if (effect.type === 'axis') {
+          this.sound.playAxisRotate();
           this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
         } else if (effect.type === 'misaligned') {
           const applied = target.heat.registerEvent(
@@ -933,12 +1088,20 @@ export class Game {
     }
 
     for (const effect of this.nodes.consumeEffects()) {
+      if (effect.type === 'charge') {
+        this.sound.playNodeCharge();
+        this._spawnGlowPulse(effect.x, effect.y, 18, 52, effect.color);
+      } else if (effect.type === 'select') {
+        this.sound.playShardSelect();
+      }
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
     }
 
     for (const effect of this.rails.consumeEffects()) {
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
       if (effect.type === 'collision') {
+        this.sound.playRailInvalid();
+        this._spawnGlowPulse(effect.x, effect.y, 12, 60, '#ff4d6d');
         for (const target of this.targets) {
           if (effect.targetId === target.id || effect.targetId === 'both') {
             target.heat.registerEvent(
@@ -956,11 +1119,21 @@ export class Game {
     const maxHeatCap = this.level.hasTutorial ? this.tutorial.getThermalCap() : 100;
 
     for (const target of this.targets) {
+      const prevTargetHeatState = target.heat.getThresholdState();
       target.heat.update(dt, {
         railsValid: this.rails.isValidForTarget(target.id),
         isHarmonized: target.isPurified,
         maxHeatCap,
       });
+
+      const nextTargetHeatState = target.heat.getThresholdState();
+      if (
+        (nextTargetHeatState === HEAT_STATES.WARNING ||
+          nextTargetHeatState === HEAT_STATES.CRITICAL) &&
+        prevTargetHeatState !== nextTargetHeatState
+      ) {
+        this.sound.playHeatWarning();
+      }
 
       if (target.heat.isOverheated) {
         this._triggerOverheatFailure(target);
@@ -1015,13 +1188,43 @@ export class Game {
     return `${targetSig}::${this.rails.isValid}:${this.rails.conflicts.length}:${this.rails.warningMessage}:${this.activeTargetIndex}`;
   }
 
+  _spawnGlowPulse(x, y, startRadius, endRadius, color) {
+    if (this.glowPulses.length >= 24) {
+      this.glowPulses.shift();
+    }
+    this.glowPulses.push({
+      x,
+      y,
+      startRadius,
+      endRadius: this.settings.reducedMotion ? startRadius + 16 : endRadius,
+      life: 0,
+      maxLife: 0.48,
+      color,
+    });
+  }
+
+  _updateGlowPulses(dt) {
+    for (let i = this.glowPulses.length - 1; i >= 0; i -= 1) {
+      const pulse = this.glowPulses[i];
+      pulse.life += dt;
+      if (pulse.life >= pulse.maxLife) {
+        this.glowPulses.splice(i, 1);
+      }
+    }
+  }
+
   _spawnBurst(type, x, y, color) {
-    const count =
+    const rawCount =
       type === 'complete' ? 28 : type === 'collision' ? 18 : type === 'snap' ? 14 : 10;
+    const count = this.settings.reducedMotion ? Math.min(6, rawCount) : rawCount;
     const speedBase =
-      type === 'complete' ? 120 : type === 'collision' ? 95 : type === 'snap' ? 75 : 52;
+      (type === 'complete' ? 120 : type === 'collision' ? 95 : type === 'snap' ? 75 : 52) *
+      (this.settings.reducedMotion ? 0.35 : 1);
 
     for (let i = 0; i < count; i += 1) {
+      if (this.burstParticles.length >= 140) {
+        this.burstParticles.shift();
+      }
       const angle = (i * Math.PI * 2) / count + (Math.random() - 0.5) * 0.4;
       const speed = speedBase * (0.45 + Math.random() * 0.75);
       this.burstParticles.push({
@@ -1053,9 +1256,10 @@ export class Game {
   }
 
   _updateAmbientParticles(dt) {
+    const speedMult = this.settings.reducedMotion ? 0.2 : 1;
     for (const p of this.particles) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      p.x += p.vx * speedMult * dt;
+      p.y += p.vy * speedMult * dt;
 
       if (p.y < -10) {
         p.y = LOGICAL_HEIGHT + 10;
@@ -1076,8 +1280,10 @@ export class Game {
     this.renderer.render({
       state: this.state,
       elapsedTime: this.elapsedTime,
+      reducedMotion: this.settings.reducedMotion,
       particles: this.particles,
       burstParticles: this.burstParticles,
+      glowPulses: this.glowPulses,
       targets: this.targets,
       activeTargetIndex: this.activeTargetIndex,
       player: this.player,
@@ -1089,12 +1295,15 @@ export class Game {
   }
 
   /**
-   * Releases listeners and stops the loop.
+   * Releases listeners, audio resources, and stops the loop.
    */
   destroy() {
     this.stop();
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('pointerdown', this._onFirstGesture);
+    window.removeEventListener('keydown', this._onFirstGesture);
     this._resizeObserver?.disconnect();
+    this.sound.destroy();
     this.input.destroy();
   }
 }

@@ -21,6 +21,8 @@ function bootstrap() {
 
     let game = null;
     ui = new UIManager({
+      onButtonClick: () => game?.sound.playButtonClick(),
+      onPlay: () => game?.playFromMenu(),
       onPlayLevel1: () => game?.enterGame(LEVEL_ONE_TUTORIAL.id),
       onPlayLevel2: () => game?.enterGame(LEVEL_TWO_DUAL_TARGET.id),
       onReset: () => game?.enterGame(),
@@ -31,8 +33,12 @@ function bootstrap() {
       onSwitchTarget: () => game?.switchActiveTarget(),
       onSkipTutorial: () => game?.skipTutorial(),
       onContinueLevel: () => game?.continueToNextLevel(),
+      onOpenLevelSelect: () => game?.openLevelSelect(),
+      onOpenSettings: () => game?.openSettings(),
+      onOpenCredits: () => game?.openCredits(),
       onOpenHelp: () => game?.openHelp(),
-      onCloseHelp: () => game?.closeHelp(),
+      onCloseOverlay: () => game?.closeHelp(),
+      onUpdateSettings: (partial) => game?.updateSettings(partial),
       onReturnToMenu: () => game?.returnToMenu(),
     });
 
@@ -60,4 +66,3 @@ if (document.readyState === 'loading') {
 } else {
   bootstrap();
 }
-

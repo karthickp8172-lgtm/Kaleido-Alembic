@@ -1,19 +1,24 @@
 import { GAME_STATES } from './config.js';
 
 const PLAYING_STATES = new Set([GAME_STATES.LEVEL_1, GAME_STATES.LEVEL_2]);
+const MODAL_STATES = new Set([
+  GAME_STATES.HELP,
+  GAME_STATES.LEVEL_SELECT,
+  GAME_STATES.SETTINGS,
+  GAME_STATES.CREDITS,
+]);
 const VALID_STATES = new Set(Object.values(GAME_STATES));
 
 /**
- * Centralized state machine for Kaleido Alembic (Phase 07).
- * Enforces valid state transitions, tracks underlying context for Pause and Help,
- * and prevents duplicate Win/Lose triggers or conflicting states.
+ * Centralized state machine for Kaleido Alembic (Phase 08).
+ * Enforces valid transitions across gameplay, Pause, Win, Lose, and menu overlays.
  */
 export class GameStateManager {
   constructor() {
     this.currentState = GAME_STATES.MENU;
     this.activeLevelState = GAME_STATES.LEVEL_1;
     this.returnStateFromPause = GAME_STATES.LEVEL_1;
-    this.returnStateFromHelp = GAME_STATES.MENU;
+    this.returnStateFromModal = GAME_STATES.MENU;
   }
 
   /**
@@ -30,6 +35,14 @@ export class GameStateManager {
    */
   isPaused(state = this.currentState) {
     return state === GAME_STATES.PAUSED;
+  }
+
+  /**
+   * @param {string} [state]
+   * @returns {boolean}
+   */
+  isModal(state = this.currentState) {
+    return MODAL_STATES.has(state);
   }
 
   /**
@@ -57,14 +70,14 @@ export class GameStateManager {
     const targetState = this.resolveLevelState(levelId);
     this.activeLevelState = targetState;
     this.returnStateFromPause = targetState;
-    this.returnStateFromHelp = targetState;
+    this.returnStateFromModal = targetState;
     this.currentState = targetState;
     return this.currentState;
   }
 
   /**
    * Pauses active gameplay without resetting level state.
-   * @returns {boolean} True if paused.
+   * @returns {boolean}
    */
   pause() {
     if (!this.isPlaying()) {
@@ -77,7 +90,7 @@ export class GameStateManager {
 
   /**
    * Resumes the previously paused level.
-   * @returns {boolean} True if resumed.
+   * @returns {boolean}
    */
   resume() {
     if (this.currentState !== GAME_STATES.PAUSED) {
@@ -91,7 +104,7 @@ export class GameStateManager {
 
   /**
    * Toggles between active level gameplay and Paused.
-   * @returns {boolean} True if state changed.
+   * @returns {boolean}
    */
   togglePause() {
     if (this.isPlaying()) {
@@ -112,7 +125,7 @@ export class GameStateManager {
       return false;
     }
     this.currentState = GAME_STATES.LEVEL_COMPLETE;
-    this.returnStateFromHelp = GAME_STATES.LEVEL_COMPLETE;
+    this.returnStateFromModal = GAME_STATES.LEVEL_COMPLETE;
     return true;
   }
 
@@ -125,37 +138,48 @@ export class GameStateManager {
       return false;
     }
     this.currentState = GAME_STATES.GAME_OVER;
-    this.returnStateFromHelp = GAME_STATES.GAME_OVER;
+    this.returnStateFromModal = GAME_STATES.GAME_OVER;
     return true;
   }
 
   /**
-   * Opens Help/Controls while remembering which screen opened it.
+   * Opens a modal screen (Help, Level Select, Settings, Credits) while preserving caller state.
+   * @param {string} modalState
    * @returns {boolean}
    */
+  openModal(modalState) {
+    if (!MODAL_STATES.has(modalState) || this.currentState === modalState) {
+      return false;
+    }
+    if (!this.isModal(this.currentState)) {
+      this.returnStateFromModal = VALID_STATES.has(this.currentState)
+        ? this.currentState
+        : GAME_STATES.MENU;
+    }
+    this.currentState = modalState;
+    return true;
+  }
+
+  /**
+   * Closes the active modal screen and returns to the underlying state.
+   * @returns {boolean}
+   */
+  closeModal() {
+    if (!this.isModal(this.currentState)) {
+      return false;
+    }
+    this.currentState = VALID_STATES.has(this.returnStateFromModal)
+      ? this.returnStateFromModal
+      : GAME_STATES.MENU;
+    return true;
+  }
+
   openHelp() {
-    if (this.currentState === GAME_STATES.HELP) {
-      return false;
-    }
-    this.returnStateFromHelp = VALID_STATES.has(this.currentState)
-      ? this.currentState
-      : GAME_STATES.MENU;
-    this.currentState = GAME_STATES.HELP;
-    return true;
+    return this.openModal(GAME_STATES.HELP);
   }
 
-  /**
-   * Closes Help/Controls and restores the previous screen.
-   * @returns {boolean}
-   */
   closeHelp() {
-    if (this.currentState !== GAME_STATES.HELP) {
-      return false;
-    }
-    this.currentState = VALID_STATES.has(this.returnStateFromHelp)
-      ? this.returnStateFromHelp
-      : GAME_STATES.MENU;
-    return true;
+    return this.closeModal();
   }
 
   /**
@@ -163,6 +187,6 @@ export class GameStateManager {
    */
   toMenu() {
     this.currentState = GAME_STATES.MENU;
-    this.returnStateFromHelp = GAME_STATES.MENU;
+    this.returnStateFromModal = GAME_STATES.MENU;
   }
 }

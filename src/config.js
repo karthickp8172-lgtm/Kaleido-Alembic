@@ -13,12 +13,28 @@ export const TIMING = Object.freeze({
 
 export const GAME_STATES = Object.freeze({
   MENU: 'menu',
+  LEVEL_SELECT: 'level_select',
+  SETTINGS: 'settings',
+  CREDITS: 'credits',
   HELP: 'help',
   LEVEL_1: 'level_1',
   LEVEL_2: 'level_2',
   PAUSED: 'paused',
   LEVEL_COMPLETE: 'level_complete',
   GAME_OVER: 'game_over',
+});
+
+export const STORAGE_KEYS = Object.freeze({
+  settings: 'kaleido_alembic_settings_v1',
+  progress: 'kaleido_alembic_progress_v1',
+});
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  musicVolume: 0.55,
+  sfxVolume: 0.7,
+  musicMuted: false,
+  sfxMuted: false,
+  reducedMotion: false,
 });
 
 export const PALETTE = Object.freeze({

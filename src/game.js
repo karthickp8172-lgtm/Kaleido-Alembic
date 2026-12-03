@@ -130,6 +130,9 @@ export class Game {
 
     this.state = GAME_STATES.PLAYING;
     this.returnStateFromHelp = GAME_STATES.PLAYING;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     this._syncUI();
   }
 
@@ -161,6 +164,9 @@ export class Game {
   closeHelp() {
     if (this.state === GAME_STATES.HELP) {
       this.state = this.returnStateFromHelp;
+      if (this.state === GAME_STATES.PLAYING && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       this._syncUI();
     }
   }

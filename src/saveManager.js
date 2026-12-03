@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from './config.js';
-import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import { LEVEL_IDS, LEVEL_ONE_TUTORIAL } from './levels.js';
 import { sanitizeFullSettings } from './accessibility.js';
 import {
   ACHIEVEMENT_MAP,
@@ -20,10 +20,7 @@ import { CODEX_ENTRY_MAP } from './codex.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
-export const KNOWN_LEVEL_IDS = Object.freeze([
-  LEVEL_ONE_TUTORIAL.id,
-  LEVEL_TWO_DUAL_TARGET.id,
-]);
+export const KNOWN_LEVEL_IDS = LEVEL_IDS;
 
 const KNOWN_LEVEL_SET = new Set(KNOWN_LEVEL_IDS);
 
@@ -63,10 +60,7 @@ export function createDefaultSaveData() {
     schemaVersion: SAVE_SCHEMA_VERSION,
     completedLevels: [],
     records: {},
-    replays: {
-      [LEVEL_ONE_TUTORIAL.id]: [],
-      [LEVEL_TWO_DUAL_TARGET.id]: [],
-    },
+    replays: Object.fromEntries(KNOWN_LEVEL_IDS.map((id) => [id, []])),
     tutorial: {
       completed: false,
       skipped: false,
@@ -206,10 +200,7 @@ function sanitizeLevelRecord(levelId, rawRecord) {
 }
 
 function sanitizeReplaysMap(rawReplays) {
-  const map = {
-    [LEVEL_ONE_TUTORIAL.id]: [],
-    [LEVEL_TWO_DUAL_TARGET.id]: [],
-  };
+  const map = Object.fromEntries(KNOWN_LEVEL_IDS.map((id) => [id, []]));
   if (!isPlainObject(rawReplays)) {
     return map;
   }

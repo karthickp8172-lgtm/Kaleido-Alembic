@@ -1,5 +1,5 @@
 import { CHARGE_TYPES, HEAT_CONFIG, SYMMETRY_CONFIG } from './config.js';
-import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import { LEVEL_IDS } from './levels.js';
 import { generatePuzzleVariation } from './variationGenerator.js';
 import { Alembic } from './alembic.js';
 import { SymmetryNetwork } from './shards.js';
@@ -12,7 +12,7 @@ export const MAX_REPLAYS_PER_LEVEL = 3;
 export const MAX_RECENT_ATTEMPTS = 5;
 export const MAX_REPLAY_EVENTS = 260;
 
-const KNOWN_LEVEL_SET = new Set([LEVEL_ONE_TUTORIAL.id, LEVEL_TWO_DUAL_TARGET.id]);
+const KNOWN_LEVEL_SET = new Set(LEVEL_IDS);
 const VALID_CHARGES = new Set(Object.values(CHARGE_TYPES));
 const VALID_EVENT_TYPES = new Set([
   'shard_move',

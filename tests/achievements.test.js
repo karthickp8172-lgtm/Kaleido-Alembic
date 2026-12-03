@@ -35,7 +35,7 @@ function createMemoryStorage() {
 
 export const ACHIEVEMENT_TESTS = [
   {
-    name: '1. Fresh manager starts with 0/8 unlocked achievements and Midnight Sanctuary active',
+    name: '1. Fresh manager starts with 0/11 unlocked achievements and Midnight Sanctuary active',
     run() {
       const storage = createMemoryStorage();
       const saveManager = new SaveManager({ storage });
@@ -44,7 +44,7 @@ export const ACHIEVEMENT_TESTS = [
       const summary = mgr.getSummary();
 
       assertEqual(summary.unlockedCount, 0, 'Initial unlocked count');
-      assertEqual(summary.totalCount, 8, 'Total achievements count');
+      assertEqual(summary.totalCount, 11, 'Total achievements count');
       assertEqual(summary.activeTheme.id, DEFAULT_GLASS_THEME_ID, 'Default starter theme');
       assertEqual(mgr.isThemeUnlocked('emerald_chalice'), false, 'Unlockable theme starts locked');
       assertEqual(mgr.selectTheme('emerald_chalice'), false, 'Locked theme cannot be applied');
@@ -253,6 +253,23 @@ export const ACHIEVEMENT_TESTS = [
       assertEqual(mgr2.unlockedIds.size, 0, 'Achievements reset cleanly');
       assertEqual(mgr2.getActiveTheme().id, DEFAULT_GLASS_THEME_ID, 'Theme safely falls back to starter');
       assertEqual(save2.getSettings().reducedMotion, true, 'Accessibility setting preserved after partial reset');
+    },
+  },
+  {
+    name: '8. Completing Levels 3, 4, and 5 unlocks Labyrinth Navigator, Symmetry Breaker, and Grand Alchemist',
+    run() {
+      const storage = createMemoryStorage();
+      const saveManager = new SaveManager({ storage });
+      saveManager.load();
+      const mgr = new AchievementManager({ saveManager });
+
+      const r3 = mgr.recordLevelCompletion({ levelId: 'level-03', finalHeatPercent: 30, peakRunHeatPercent: 45 });
+      const r4 = mgr.recordLevelCompletion({ levelId: 'level-04', finalHeatPercent: 30, peakRunHeatPercent: 45 });
+      const r5 = mgr.recordLevelCompletion({ levelId: 'level-05', finalHeatPercent: 30, peakRunHeatPercent: 45 });
+
+      assert(r3.newlyUnlocked.some((a) => a.id === 'labyrinth_navigator'), 'Level 3 achievement unlocks');
+      assert(r4.newlyUnlocked.some((a) => a.id === 'symmetry_breaker'), 'Level 4 achievement unlocks');
+      assert(r5.newlyUnlocked.some((a) => a.id === 'grand_alchemist'), 'Level 5 achievement unlocks');
     },
   },
 ];

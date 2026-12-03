@@ -4,7 +4,14 @@ import {
   RAIL_CONFIG,
   SYMMETRY_CONFIG,
 } from './config.js';
-import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import {
+  getLevelDefinition,
+  LEVEL_FIVE_GRAND_ALEMBIC,
+  LEVEL_FOUR_FRACTURED,
+  LEVEL_ONE_TUTORIAL,
+  LEVEL_THREE_LABYRINTH,
+  LEVEL_TWO_DUAL_TARGET,
+} from './levels.js';
 import { SymmetryNetwork } from './shards.js';
 import { NodeRegistry } from './nodes.js';
 import { RailNetwork, distancePointToSegment } from './rails.js';
@@ -736,8 +743,110 @@ export function verifyGeneratedCandidate(candidate) {
   return solvedRes.status === VALIDATION_STATUS.COMPLETED && solvedRes.isComplete === true;
 }
 
+function buildMultiStageVariationCandidate(baseLevel, rng) {
+  const nodeConfigs = baseLevel.nodes.map((n) => ({ ...n }));
+  const railConfigs = baseLevel.rails.map((r) => ({ ...r }));
+
+  if (hasAnyHiddenSegmentTouch(nodeConfigs, railConfigs)) {
+    return null;
+  }
+
+  const solutionCharges = findSolvableChargeAssignment(nodeConfigs, railConfigs, rng, 2, 2);
+  if (!solutionCharges) {
+    return null;
+  }
+
+  const conflictCount = baseLevel.targets.length >= 3 ? 3 : 2;
+  const initialCharges = buildInitialChargesWithConflict(
+    nodeConfigs,
+    railConfigs,
+    solutionCharges,
+    rng,
+    conflictCount
+  );
+  if (!initialCharges) {
+    return null;
+  }
+
+  for (const node of nodeConfigs) {
+    node.charge = initialCharges[node.id];
+  }
+
+  const nextTargets = [];
+  const solutionTargets = {};
+
+  for (let i = 0; i < baseLevel.targets.length; i += 1) {
+    const baseTarget = baseLevel.targets[i];
+    const deltaAngle = rng.pick([-3, -2, -1, 1, 2, 3]) * STEP_ANGLE;
+    const desiredAxisAngle = baseTarget.symmetry.desiredAxisAngle + deltaAngle;
+    const initialDelta = rng.pick([-3, -2, 2, 3]) * STEP_ANGLE;
+    const initialAxisAngle = desiredAxisAngle + initialDelta;
+
+    const points = baseTarget.symmetry.points.map((pt) => {
+      const rot = rotateOffset(pt.offsetX, pt.offsetY, deltaAngle);
+      return {
+        ...pt,
+        offsetX: rot.offsetX,
+        offsetY: rot.offsetY,
+      };
+    });
+
+    const isMulti = baseLevel.targets.length > 1;
+    const halfSpanX = baseLevel.targets.length >= 3 ? 165 : isMulti ? 230 : 340;
+    const bounds = {
+      minX: Math.max(105, baseTarget.alembic.x - halfSpanX),
+      maxX: Math.min(1175, baseTarget.alembic.x + halfSpanX),
+      minY: 150,
+      maxY: 590,
+    };
+
+    const shards = scatterShardsForTarget({
+      shardsTemplate: baseTarget.symmetry.shards,
+      centerX: baseTarget.alembic.x,
+      centerY: baseTarget.alembic.y,
+      symmetryPoints: points,
+      nodeConfigs,
+      bounds,
+      rng,
+    });
+
+    const shuffledPointIds = rng.shuffle(points.map((p) => p.id));
+    const shardPoints = {};
+    shards.forEach((s, idx) => {
+      shardPoints[s.id] = shuffledPointIds[idx];
+    });
+
+    nextTargets.push({
+      ...baseTarget,
+      symmetry: {
+        ...baseTarget.symmetry,
+        initialAxisAngle,
+        desiredAxisAngle,
+        points,
+        shards,
+      },
+    });
+    solutionTargets[baseTarget.id] = {
+      axisAngle: desiredAxisAngle,
+      shardPoints,
+    };
+  }
+
+  return {
+    ...baseLevel,
+    hasTutorial: false,
+    targets: nextTargets,
+    nodes: nodeConfigs,
+    rails: railConfigs,
+    sampleSolution: {
+      nodeCharges: solutionCharges,
+      targets: solutionTargets,
+    },
+  };
+}
+
 /**
- * Generates a reproducible, validated procedural puzzle variation for Level 1 or Level 2,
+ * Generates a reproducible, validated procedural puzzle variation for any of Levels 1–5,
  * or returns the Classic layout safely when requested or upon bounded-attempt fallback.
  * @param {string} [levelId]
  * @param {object} [options]
@@ -770,10 +879,18 @@ export function generatePuzzleVariation(levelId = LEVEL_ONE_TUTORIAL.id, options
   if (!options.forceFallback) {
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const attemptRng = createSeededRng(`${seed}#${attempt}`);
-      const candidate =
-        baseLevel.id === LEVEL_TWO_DUAL_TARGET.id
-          ? buildLevel2Candidate(baseLevel, attemptRng)
-          : buildLevel1Candidate(baseLevel, attemptRng);
+      let candidate = null;
+      if (baseLevel.id === LEVEL_ONE_TUTORIAL.id) {
+        candidate = buildLevel1Candidate(baseLevel, attemptRng);
+      } else if (baseLevel.id === LEVEL_TWO_DUAL_TARGET.id) {
+        candidate = buildLevel2Candidate(baseLevel, attemptRng);
+      } else if (
+        baseLevel.id === LEVEL_THREE_LABYRINTH.id ||
+        baseLevel.id === LEVEL_FOUR_FRACTURED.id ||
+        baseLevel.id === LEVEL_FIVE_GRAND_ALEMBIC.id
+      ) {
+        candidate = buildMultiStageVariationCandidate(baseLevel, attemptRng);
+      }
 
       if (candidate && verifyGeneratedCandidate(candidate)) {
         return {

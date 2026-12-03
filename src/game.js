@@ -38,7 +38,15 @@ import {
   getLocalDateKey,
 } from './dailyChallenge.js';
 import { CodexManager, CODEX_ENTRIES } from './codex.js';
-import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import {
+  getLevelDefinition,
+  getNextLevelId,
+  isLevelUnlocked,
+  LEVEL_CATALOG,
+  LEVEL_FIVE_GRAND_ALEMBIC,
+  LEVEL_IDS,
+  LEVEL_ONE_TUTORIAL,
+} from './levels.js';
 
 /**
  * Generates subtle drifting light motes for the midnight stained-glass atmosphere.
@@ -365,6 +373,19 @@ export class Game {
    * @param {string | number | null} [options.seed]
    */
   enterGame(levelId = this.currentLevelId, options = {}) {
+    const isImplicitRestart =
+      options.classic === undefined &&
+      options.seed === undefined &&
+      options.dailySpec === undefined;
+    const isDaily = Boolean(
+      options.dailySpec || (isImplicitRestart && this.isDailyChallengeRun && this.activeDailySpec)
+    );
+    if (!isDaily && !options.forceUnlock && !isLevelUnlocked(levelId, this.progress)) {
+      this._setContextNote('Locked chamber — complete the previous level first.', 2.6);
+      this._syncUI();
+      return false;
+    }
+
     this.sound.unlock();
     this._endAllDrags();
     this._loadLevel(levelId, options);
@@ -412,6 +433,7 @@ export class Game {
       document.activeElement.blur();
     }
     this._syncUI();
+    return true;
   }
 
   /**
@@ -419,22 +441,24 @@ export class Game {
    * @param {string} [levelId]
    */
   startNewVariation(levelId = this.currentLevelId) {
+    if (!isLevelUnlocked(levelId, this.progress)) {
+      return false;
+    }
     let nextSeed = generateSeedCode();
     if (nextSeed === this.activeVariationSeed) {
       nextSeed = generateSeedCode();
     }
-    this.enterGame(levelId, { classic: false, seed: nextSeed });
+    return this.enterGame(levelId, { classic: false, seed: nextSeed });
   }
 
   /**
-   * Starts from Main Menu Play button (Level 1 Classic by default, or Level 2 Classic if Level 1 is complete).
+   * Starts from Main Menu Play button on the next unlocked incomplete level (or Level 1 when all complete).
    */
   playFromMenu() {
-    const nextId =
-      this.progress[LEVEL_ONE_TUTORIAL.id]?.completed &&
-      !this.progress[LEVEL_TWO_DUAL_TARGET.id]?.completed
-        ? LEVEL_TWO_DUAL_TARGET.id
-        : LEVEL_ONE_TUTORIAL.id;
+    const nextUnfinished = LEVEL_IDS.find(
+      (id) => isLevelUnlocked(id, this.progress) && !this.progress[id]?.completed
+    );
+    const nextId = nextUnfinished ?? LEVEL_ONE_TUTORIAL.id;
     this.enterGame(nextId, { classic: true });
   }
 
@@ -518,8 +542,9 @@ export class Game {
   }
 
   openLevelRecords(levelId = this.currentLevelId) {
-    this.activeRecordsLevelId =
-      levelId === LEVEL_TWO_DUAL_TARGET.id ? LEVEL_TWO_DUAL_TARGET.id : LEVEL_ONE_TUTORIAL.id;
+    this.activeRecordsLevelId = LEVEL_IDS.includes(levelId)
+      ? levelId
+      : LEVEL_ONE_TUTORIAL.id;
     this._openModalScreen(GAME_STATES.RECORDS);
   }
 
@@ -819,14 +844,15 @@ export class Game {
   }
 
   /**
-   * Continues from Level 1 Complete directly into Level 2.
+   * Continues sequentially from any completed campaign level to the next unlocked chamber.
    */
   continueToNextLevel() {
-    if (this.currentLevelId === LEVEL_ONE_TUTORIAL.id) {
+    const nextId = getNextLevelId(this.currentLevelId);
+    if (nextId && isLevelUnlocked(nextId, this.progress)) {
       if (this.activeVariationSeed) {
-        this.startNewVariation(LEVEL_TWO_DUAL_TARGET.id);
+        this.startNewVariation(nextId);
       } else {
-        this.enterGame(LEVEL_TWO_DUAL_TARGET.id, { classic: true });
+        this.enterGame(nextId, { classic: true });
       }
     } else {
       this.returnToMenu();
@@ -1015,9 +1041,13 @@ export class Game {
     }
     if (this.targets.length > 1) {
       const purifiedCount = this.targets.filter((t) => t.isPurified).length;
-      return `Purify both Target A (45° axis) & Target B (135° axis) while keeping split rails valid (${purifiedCount}/2 complete).`;
+      const targetDesc =
+        this.targets.length >= 3
+          ? 'Purify Target A, Target B & Target C simultaneously'
+          : 'Purify both Target A (45° axis) & Target B (135° axis)';
+      return `${targetDesc} while keeping rails valid (${purifiedCount}/${this.targets.length} complete).`;
     }
-    return 'Align 4 shards onto sockets and resolve rail R1 to purify the elixir.';
+    return `Align shards onto sockets and resolve all rails to purify ${this.targets[0]?.label ?? 'the elixir'}.`;
   }
 
   _triggerOverheatFailure(target) {
@@ -1164,10 +1194,17 @@ export class Game {
 
     const targetA = this.targets[0];
     const targetB = this.targets[1] ?? null;
+    const targetC = this.targets[2] ?? null;
 
-    const heatDisplay = targetB
-      ? `A: ${targetA.heat.getHeatPercent()}% (${targetA.heat.getCelsius()}°C) · B: ${targetB.heat.getHeatPercent()}% (${targetB.heat.getCelsius()}°C)`
-      : `${targetA.heat.getHeatPercent()}% · ${targetA.heat.getCelsius()}°C (${targetA.heat.getThresholdLabel()})`;
+    const heatDisplay =
+      this.targets.length > 1
+        ? this.targets
+            .map(
+              (t, idx) =>
+                `${String.fromCharCode(65 + idx)}: ${t.heat.getHeatPercent()}% (${t.heat.getCelsius()}°C)`
+            )
+            .join(' · ')
+        : `${targetA.heat.getHeatPercent()}% · ${targetA.heat.getCelsius()}°C (${targetA.heat.getThresholdLabel()})`;
 
     this.ui.syncState(this.state, this.stateManager.returnStateFromModal);
     this.ui.updateHud({
@@ -1208,10 +1245,9 @@ export class Game {
       recordsPanelData: {
         activeLevelId: this.activeRecordsLevelId,
         progress: this.progress,
-        replaysByLevel: {
-          [LEVEL_ONE_TUTORIAL.id]: this.saveManager.getReplays(LEVEL_ONE_TUTORIAL.id),
-          [LEVEL_TWO_DUAL_TARGET.id]: this.saveManager.getReplays(LEVEL_TWO_DUAL_TARGET.id),
-        },
+        replaysByLevel: Object.fromEntries(
+          LEVEL_IDS.map((id) => [id, this.saveManager.getReplays(id)])
+        ),
       },
       replayInfo: this.stateManager.isReplay() && this.replayPlayer
         ? {
@@ -1254,6 +1290,15 @@ export class Game {
             thresholdLabel: targetB.heat.getThresholdLabel(),
           }
         : null,
+      heatC: targetC
+        ? {
+            label: 'Flask C',
+            percent: targetC.heat.getHeatPercent(),
+            celsius: targetC.heat.getCelsius(),
+            state: targetC.heat.getThresholdState(),
+            thresholdLabel: targetC.heat.getThresholdLabel(),
+          }
+        : null,
       targetAStatus: {
         purified: targetA.isPurified,
         snapped: targetA.symmetryNetwork.snappedCount,
@@ -1274,6 +1319,17 @@ export class Game {
             railsValid: this.rails.isValidForTarget(targetB.id),
           }
         : null,
+      targetCStatus: targetC
+        ? {
+            purified: targetC.isPurified,
+            snapped: targetC.symmetryNetwork.snappedCount,
+            total: targetC.symmetryNetwork.shards.length,
+            axisDegrees: targetC.symmetryNetwork.getAxisDegrees(),
+            desiredDegrees: targetC.symmetryNetwork.getDesiredAxisDegrees(),
+            axisAligned: targetC.symmetryNetwork.axisAligned,
+            railsValid: this.rails.isValidForTarget(targetC.id),
+          }
+        : null,
       contextMessage: this._getContextualMessage(),
       tutorial: this.level.hasTutorial
         ? this.tutorial.getViewState({
@@ -1284,7 +1340,13 @@ export class Game {
         : null,
       overheatMessage: `${this.overheatedFlaskLabel ?? targetA.alembic.label} reached 100% heat (120°C) due to unresolved rail conflicts or repeated misalignments. Retry to reset thermal equilibrium.`,
       completionStats: {
-        isLevel2: this.currentLevelId === LEVEL_TWO_DUAL_TARGET.id,
+        levelId: this.currentLevelId,
+        levelNumber:
+          this.level.number ??
+          Math.max(1, LEVEL_CATALOG.findIndex((l) => l.id === this.currentLevelId) + 1),
+        nextLevelId: getNextLevelId(this.currentLevelId),
+        isGrandFinale: this.currentLevelId === LEVEL_FIVE_GRAND_ALEMBIC.id,
+        isLevel2: this.currentLevelId === 'level-02',
         isDailyRun: this.isDailyChallengeRun,
         levelTitle: this.level.title,
         timeText: this._formatDuration(this.levelElapsedTime),

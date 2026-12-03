@@ -70,6 +70,25 @@
             </div>
           </div>
 
+          <div id="hud-heat-c-pill" class="telemetry-pill telemetry-heat is-safe is-hidden">
+            <div class="heat-header-row">
+              <span id="hud-heat-c-label" class="telemetry-label">Flask C</span>
+              <span id="hud-heat-c-value" class="telemetry-value">0% · 20°C</span>
+              <span id="hud-heat-c-state" class="heat-state-tag">Safe</span>
+            </div>
+            <div
+              class="heat-meter-track"
+              role="progressbar"
+              aria-label="Flask C Heat Percentage"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              id="hud-heat-c-progressbar"
+            >
+              <div id="hud-heat-c-fill" class="heat-meter-fill"></div>
+            </div>
+          </div>
+
           <div class="telemetry-pill">
             <span class="telemetry-label">Alignment</span>
             <span id="hud-alignment-percent" class="telemetry-value">0%</span>
@@ -177,11 +196,12 @@
         </div>
       </aside>
 
-      <!-- Level 2 Dual-Target Objective Progress Strip -->
+      <!-- Multi-Target Objective Progress Strip (Levels 2, 4 & 5) -->
       <aside id="dual-target-panel" class="dual-target-panel is-hidden" aria-live="polite">
         <span id="dual-progress-label" class="dual-progress-label">0 / 2 Targets</span>
         <span id="dual-target-a-pill" class="chk-pill">Target A · In Progress</span>
         <span id="dual-target-b-pill" class="chk-pill">Target B · In Progress</span>
+        <span id="dual-target-c-pill" class="chk-pill is-hidden">Target C · In Progress</span>
         <button id="btn-switch-target" type="button" class="btn btn-ghost btn-xs">
           Switch Axis (Q)
         </button>
@@ -230,7 +250,7 @@
             </button>
             <button id="btn-achievements" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">♛</span>
-              <span>Gallery &amp; Themes <span id="menu-achievement-count" class="menu-count-pill">0/8</span></span>
+              <span>Gallery &amp; Themes <span id="menu-achievement-count" class="menu-count-pill">0/11</span></span>
             </button>
             <button id="btn-help" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">◈</span>
@@ -457,85 +477,22 @@
         aria-modal="true"
         aria-labelledby="level-select-title"
       >
-        <div class="modal-card">
+        <div class="modal-card gallery-card">
           <div class="modal-header">
             <div>
-              <p class="modal-eyebrow">Sanctuary Chambers</p>
+              <p class="modal-eyebrow">Sanctuary Chambers · 5 Trials</p>
               <h2 id="level-select-title" class="modal-title">Level Selection</h2>
             </div>
-            <button id="btn-level-select-close" type="button" class="btn-icon" aria-label="Close level selection">
-              ✕
-            </button>
+            <div class="codex-header-meta">
+              <span id="level-select-progress-pill" class="completion-badge">0 / 5 Completed</span>
+              <button id="btn-level-select-close" type="button" class="btn-icon" aria-label="Close level selection">
+                ✕
+              </button>
+            </div>
           </div>
 
-          <div class="modal-body">
-            <div class="level-select-grid">
-              <article class="level-card">
-                <div class="level-card-top">
-                  <span class="difficulty-badge">Apprentice · Guided Tutorial</span>
-                  <span id="lvl1-status-badge" class="completion-badge">Not Completed</span>
-                </div>
-                <h3 class="level-card-title">Level 1 · The First Distillation</h3>
-                <div class="level-preview-strip" aria-label="Level 1 chamber overview">
-                  <span class="level-preview-tag">◎ 1 Flask · 0° Plane</span>
-                  <span class="level-preview-tag">◇ 4 Shards</span>
-                  <span class="level-preview-tag">⚡ 4 Nodes · Guided</span>
-                </div>
-                <p class="level-card-desc">
-                  Learn shard snapping, symmetry axis alignment, node polarity, rail safety, and thermal equilibrium.
-                </p>
-                <div class="level-card-footer">
-                  <div class="level-records">
-                    <span id="lvl1-best-time" class="best-time-label">Best Time: —</span>
-                    <span id="lvl1-best-heat" class="best-time-label">Best Heat: —</span>
-                  </div>
-                  <div class="level-card-actions">
-                    <button id="btn-select-level1" type="button" class="btn btn-primary btn-sm">
-                      Play Classic
-                    </button>
-                    <button id="btn-select-level1-variation" type="button" class="btn btn-secondary btn-sm">
-                      New Variation
-                    </button>
-                    <button id="btn-stats-level1" type="button" class="btn btn-ghost btn-sm">
-                      Stats &amp; Replays
-                    </button>
-                  </div>
-                </div>
-              </article>
-
-              <article class="level-card">
-                <div class="level-card-top">
-                  <span class="difficulty-badge is-adept">Adept · Dual-Target Challenge</span>
-                  <span id="lvl2-status-badge" class="completion-badge">Not Completed</span>
-                </div>
-                <h3 class="level-card-title">Level 2 · Twin Rose Crucibles</h3>
-                <div class="level-preview-strip" aria-label="Level 2 chamber overview">
-                  <span class="level-preview-tag">◎◎ 2 Flasks · 45° / 135°</span>
-                  <span class="level-preview-tag">◇ 8 Shards</span>
-                  <span class="level-preview-tag">⚡ 6 Nodes · Split Rails</span>
-                </div>
-                <p class="level-card-desc">
-                  Isolate pure elixirs in both Target A (45°) and Target B (135°) across split rail lanes under higher heat.
-                </p>
-                <div class="level-card-footer">
-                  <div class="level-records">
-                    <span id="lvl2-best-time" class="best-time-label">Best Time: —</span>
-                    <span id="lvl2-best-heat" class="best-time-label">Best Heat: —</span>
-                  </div>
-                  <div class="level-card-actions">
-                    <button id="btn-select-level2" type="button" class="btn btn-primary btn-sm">
-                      Play Classic
-                    </button>
-                    <button id="btn-select-level2-variation" type="button" class="btn btn-secondary btn-sm">
-                      New Variation
-                    </button>
-                    <button id="btn-stats-level2" type="button" class="btn btn-ghost btn-sm">
-                      Stats &amp; Replays
-                    </button>
-                  </div>
-                </div>
-              </article>
-            </div>
+          <div class="modal-body gallery-body">
+            <div id="level-select-grid" class="level-select-grid" role="list" aria-label="Playable Chambers"></div>
           </div>
 
           <div class="modal-footer">
@@ -897,14 +854,7 @@
           </div>
 
           <div class="gallery-toolbar">
-            <div class="gallery-tabs" role="tablist" aria-label="Level record tabs">
-              <button id="btn-records-lvl1" type="button" class="gallery-tab is-active">
-                Level 1
-              </button>
-              <button id="btn-records-lvl2" type="button" class="gallery-tab">
-                Level 2
-              </button>
-            </div>
+            <div id="records-level-tabs" class="gallery-tabs" role="tablist" aria-label="Level record tabs"></div>
           </div>
 
           <div class="modal-body gallery-body">

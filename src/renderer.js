@@ -189,7 +189,8 @@ export class Renderer {
           scene.elapsedTime,
           targetRailsValid,
           isDualTarget,
-          i === (scene.activeTargetIndex ?? 0)
+          i === (scene.activeTargetIndex ?? 0),
+          targets.length
         );
       }
       this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime, reducedMotion, allowShake, highContrast);
@@ -717,7 +718,8 @@ export class Renderer {
     elapsedTime,
     targetRailsValid = true,
     isDualTarget = false,
-    isActiveTarget = false
+    isActiveTarget = false,
+    targetCount = 1
   ) {
     const { alembic, symmetryNetwork: network, isPurified } = target;
     const { x, y, radius } = alembic;
@@ -759,7 +761,7 @@ export class Renderer {
     // On-canvas status & axis readout
     ctx.save();
     ctx.textAlign = 'center';
-    const readoutY = isDualTarget ? y + 180 : y + 258;
+    const readoutY = targetCount >= 3 ? y + 132 : isDualTarget ? y + 180 : y + 258;
     const prefix = isDualTarget ? `${target.label.toUpperCase()} · ` : '';
 
     ctx.font = '700 13px "Inter", "Segoe UI", system-ui, sans-serif';

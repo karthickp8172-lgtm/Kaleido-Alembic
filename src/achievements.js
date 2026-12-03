@@ -1,4 +1,13 @@
-import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import {
+  LEVEL_FIVE_GRAND_ALEMBIC,
+  LEVEL_FOUR_FRACTURED,
+  LEVEL_IDS,
+  LEVEL_ONE_TUTORIAL,
+  LEVEL_THREE_LABYRINTH,
+  LEVEL_TWO_DUAL_TARGET,
+} from './levels.js';
+
+const KNOWN_LEVEL_SET = new Set(LEVEL_IDS);
 
 export const DEFAULT_GLASS_THEME_ID = 'midnight_rose';
 
@@ -30,6 +39,33 @@ export const ACHIEVEMENT_DEFINITIONS = Object.freeze([
     icon: '❖',
     targetProgress: 1,
     rewardThemeId: 'solar_aureole',
+  },
+  {
+    id: 'labyrinth_navigator',
+    title: 'Labyrinth Navigator',
+    description: 'Route branching chromatic conduits to complete Level 3 (Chromatic Labyrinth).',
+    requirementText: 'Complete Level 3 once.',
+    icon: '⬢',
+    targetProgress: 1,
+    rewardThemeId: null,
+  },
+  {
+    id: 'symmetry_breaker',
+    title: 'Symmetry Breaker',
+    description: 'Neutralize interlocking triangles to complete Level 4 (Fractured Symmetry).',
+    requirementText: 'Complete Level 4 once.',
+    icon: '✴',
+    targetProgress: 1,
+    rewardThemeId: null,
+  },
+  {
+    id: 'grand_alchemist',
+    title: 'Grand Alchemist',
+    description: 'Harmonize all three Grand Alembic vessels to conquer Level 5.',
+    requirementText: 'Complete Level 5 (Grand Alembic) once.',
+    icon: '❂',
+    targetProgress: 1,
+    rewardThemeId: null,
   },
   {
     id: 'cool_alchemist',
@@ -301,7 +337,7 @@ export class AchievementManager {
       }
     }
     for (const lvl of saved.completedClassicLevels ?? []) {
-      if (lvl === LEVEL_ONE_TUTORIAL.id || lvl === LEVEL_TWO_DUAL_TARGET.id) {
+      if (KNOWN_LEVEL_SET.has(lvl)) {
         this.completedClassicLevels.add(lvl);
       }
     }
@@ -359,10 +395,7 @@ export class AchievementManager {
         this.completedVariationSeeds.add(normalized);
         stateMutated = true;
       }
-    } else if (
-      !isVariation &&
-      (levelId === LEVEL_ONE_TUTORIAL.id || levelId === LEVEL_TWO_DUAL_TARGET.id)
-    ) {
+    } else if (!isVariation && KNOWN_LEVEL_SET.has(levelId)) {
       if (!this.completedClassicLevels.has(levelId)) {
         this.completedClassicLevels.add(levelId);
         stateMutated = true;
@@ -372,6 +405,9 @@ export class AchievementManager {
     const conditions = {
       first_purification: levelId === LEVEL_ONE_TUTORIAL.id,
       dual_mastery: levelId === LEVEL_TWO_DUAL_TARGET.id,
+      labyrinth_navigator: levelId === LEVEL_THREE_LABYRINTH.id,
+      symmetry_breaker: levelId === LEVEL_FOUR_FRACTURED.id,
+      grand_alchemist: levelId === LEVEL_FIVE_GRAND_ALEMBIC.id,
       cool_alchemist:
         Number.isFinite(finalHeatPercent) && finalHeatPercent >= 0 && finalHeatPercent <= 25,
       perfect_alignment: Number.isFinite(alignmentPercent) && alignmentPercent >= 100,
@@ -415,7 +451,10 @@ export class AchievementManager {
       return Math.min(3, this.completedVariationSeeds.size);
     }
     if (id === 'symmetry_expert') {
-      return Math.min(2, this.completedClassicLevels.size);
+      const pairCount =
+        (this.completedClassicLevels.has(LEVEL_ONE_TUTORIAL.id) ? 1 : 0) +
+        (this.completedClassicLevels.has(LEVEL_TWO_DUAL_TARGET.id) ? 1 : 0);
+      return Math.min(2, pairCount);
     }
     return 0;
   }

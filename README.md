@@ -32,12 +32,20 @@ To complete a chamber and isolate a pure elixir, all target crucibles must simul
 
 ---
 
-## Playable Levels
+## Playable Levels (Sequential Unlock Progression)
 
-- **Level 1 · The First Distillation** (*Apprentice · Guided Tutorial*)
+- **Level 1 · Alchemist’s Awakening** (*Apprentice · Guided Tutorial*)
   - Single central Alembic, 4 symmetry shards, 4 charged nodes, and a 6-step interactive tutorial (with a **Skip Tutorial** option).
-- **Level 2 · Twin Rose Crucibles** (*Adept · Dual-Target Challenge*)
+- **Level 2 · Twin Elixir** (*Adept · Dual-Target Challenge*)
   - Two independent purification targets (**Target A** on a `45°` axis and **Target B** on a `135°` axis), split rail lanes, 6 charged nodes, independent flask heat meters, and tighter thermal pressure.
+- **Level 3 · Chromatic Labyrinth** (*Journeyman · Branching Conduits*)
+  - Branching six-node web with triple-edge junctions and 6 hexagonal symmetry shards on a `30°` plane.
+- **Level 4 · Fractured Symmetry** (*Master · Mirrored Paths & Tight Heat*)
+  - Interlocking central odd-cycle rail triangles demanding strategic Neutral (`○`) insulation alongside skewed `-30°` / `60°` twin vessels under tight thermal margins.
+- **Level 5 · Grand Alembic** (*Grandmaster · Tri-Crucible Finale*)
+  - Final puzzle challenge combining three simultaneous alembics (**Flask A**, **Flask B**, **Flask C**), 12 symmetry shards, multi-triangle branching rails, and highest thermal stakes with a celebratory Grand Victory screen.
+
+Completed levels remain permanently replayable in **Classic** or **Seeded Variation** modes via **Level Selection**.
 
 ---
 

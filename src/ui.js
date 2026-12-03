@@ -1,5 +1,5 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
-import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import { isLevelUnlocked, LEVEL_CATALOG, LEVEL_ONE_TUTORIAL } from './levels.js';
 import { CODEX_CATEGORIES } from './codex.js';
 import {
   ACTION_METADATA,
@@ -51,17 +51,9 @@ export class UIManager {
       btnSettings: document.getElementById('btn-settings'),
       btnCredits: document.getElementById('btn-credits'),
 
-      btnSelectLevel1: document.getElementById('btn-select-level1'),
-      btnSelectLevel1Variation: document.getElementById('btn-select-level1-variation'),
-      btnStatsLevel1: document.getElementById('btn-stats-level1'),
-      btnSelectLevel2: document.getElementById('btn-select-level2'),
-      btnSelectLevel2Variation: document.getElementById('btn-select-level2-variation'),
-      btnStatsLevel2: document.getElementById('btn-stats-level2'),
-
       btnRecordsClose: document.getElementById('btn-records-close'),
       btnRecordsBack: document.getElementById('btn-records-back'),
-      btnRecordsLvl1: document.getElementById('btn-records-lvl1'),
-      btnRecordsLvl2: document.getElementById('btn-records-lvl2'),
+      recordsLevelTabs: document.getElementById('records-level-tabs'),
       recBestTime: document.getElementById('rec-best-time'),
       recBestHeat: document.getElementById('rec-best-heat'),
       recBestInvalid: document.getElementById('rec-best-invalid'),
@@ -91,12 +83,8 @@ export class UIManager {
       replayTimeLabel: document.getElementById('replay-time-label'),
       btnLevelSelectClose: document.getElementById('btn-level-select-close'),
       btnLevelSelectBack: document.getElementById('btn-level-select-back'),
-      lvl1StatusBadge: document.getElementById('lvl1-status-badge'),
-      lvl2StatusBadge: document.getElementById('lvl2-status-badge'),
-      lvl1BestTime: document.getElementById('lvl1-best-time'),
-      lvl1BestHeat: document.getElementById('lvl1-best-heat'),
-      lvl2BestTime: document.getElementById('lvl2-best-time'),
-      lvl2BestHeat: document.getElementById('lvl2-best-heat'),
+      levelSelectGrid: document.getElementById('level-select-grid'),
+      levelSelectProgressPill: document.getElementById('level-select-progress-pill'),
 
       btnSettingsClose: document.getElementById('btn-settings-close'),
       btnSettingsBack: document.getElementById('btn-settings-back'),
@@ -220,6 +208,13 @@ export class UIManager {
       hudHeatBFill: document.getElementById('hud-heat-b-fill'),
       hudHeatBProgressbar: document.getElementById('hud-heat-b-progressbar'),
 
+      hudHeatCPill: document.getElementById('hud-heat-c-pill'),
+      hudHeatCLabel: document.getElementById('hud-heat-c-label'),
+      hudHeatCValue: document.getElementById('hud-heat-c-value'),
+      hudHeatCState: document.getElementById('hud-heat-c-state'),
+      hudHeatCFill: document.getElementById('hud-heat-c-fill'),
+      hudHeatCProgressbar: document.getElementById('hud-heat-c-progressbar'),
+
       hudContextBanner: document.getElementById('hud-context-banner'),
       hudContextBadge: document.getElementById('hud-context-badge'),
       hudContextText: document.getElementById('hud-context-text'),
@@ -236,6 +231,7 @@ export class UIManager {
       dualProgressLabel: document.getElementById('dual-progress-label'),
       dualTargetAPill: document.getElementById('dual-target-a-pill'),
       dualTargetBPill: document.getElementById('dual-target-b-pill'),
+      dualTargetCPill: document.getElementById('dual-target-c-pill'),
 
       pauseLevelName: document.getElementById('pause-level-name'),
       pauseModeBadge: document.getElementById('pause-mode-badge'),
@@ -257,6 +253,7 @@ export class UIManager {
     this._lastRecordsLevelInput = null;
     this._lastRecordsData = null;
     this._lastRecordsSig = null;
+    this._lastLevelSelectSig = null;
     this._lastCompletedReplayId = null;
     this._lastGallerySig = null;
     this._lastKeybindSig = null;
@@ -298,8 +295,7 @@ export class UIManager {
       'btnHelp',
       'btnSettings',
       'btnCredits',
-      'btnSelectLevel1',
-      'btnSelectLevel2',
+      'levelSelectGrid',
       'btnLevelSelectClose',
       'btnLevelSelectBack',
       'btnSettingsClose',
@@ -362,37 +358,8 @@ export class UIManager {
     this._bindButton(this.elements.btnSettings, () => this.callbacks.onOpenSettings?.());
     this._bindButton(this.elements.btnCredits, () => this.callbacks.onOpenCredits?.());
 
-    this._bindButton(this.elements.btnSelectLevel1, () => this.callbacks.onPlayLevel1?.());
-    this._bindButton(this.elements.btnSelectLevel1Variation, () =>
-      this.callbacks.onPlayLevel1Variation?.()
-    );
-    this._bindButton(this.elements.btnStatsLevel1, () =>
-      this.callbacks.onOpenRecords?.(LEVEL_ONE_TUTORIAL.id)
-    );
-    this._bindButton(this.elements.btnSelectLevel2, () => this.callbacks.onPlayLevel2?.());
-    this._bindButton(this.elements.btnSelectLevel2Variation, () =>
-      this.callbacks.onPlayLevel2Variation?.()
-    );
-    this._bindButton(this.elements.btnStatsLevel2, () =>
-      this.callbacks.onOpenRecords?.(LEVEL_TWO_DUAL_TARGET.id)
-    );
-
     this._bindButton(this.elements.btnRecordsClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnRecordsBack, () => this.callbacks.onCloseOverlay?.());
-    this._bindButton(this.elements.btnRecordsLvl1, () => {
-      this._activeRecordsLevelId = LEVEL_ONE_TUTORIAL.id;
-      this._lastRecordsSig = null;
-      if (this._lastRecordsData) {
-        this._syncRecordsUI({ ...this._lastRecordsData, activeLevelId: this._activeRecordsLevelId });
-      }
-    });
-    this._bindButton(this.elements.btnRecordsLvl2, () => {
-      this._activeRecordsLevelId = LEVEL_TWO_DUAL_TARGET.id;
-      this._lastRecordsSig = null;
-      if (this._lastRecordsData) {
-        this._syncRecordsUI({ ...this._lastRecordsData, activeLevelId: this._activeRecordsLevelId });
-      }
-    });
 
     this._bindButton(this.elements.btnReplayPlayPause, () => this.callbacks.onReplayPlayPause?.());
     this._bindButton(this.elements.btnReplayRestart, () => this.callbacks.onReplayRestart?.());
@@ -767,8 +734,10 @@ export class UIManager {
     codexData,
     heatA,
     heatB,
+    heatC,
     targetAStatus,
     targetBStatus,
+    targetCStatus,
     contextMessage,
     tutorial,
     overheatMessage,
@@ -826,7 +795,22 @@ export class UIManager {
       );
     }
 
-    const worstHeatState = this._pickWorstHeatState(heatA?.state, heatB?.state);
+    this.elements.hudHeatCPill?.classList.toggle('is-hidden', !heatC);
+    if (heatC) {
+      this._updateSingleHeatMeter(
+        {
+          pill: this.elements.hudHeatCPill,
+          label: this.elements.hudHeatCLabel,
+          value: this.elements.hudHeatCValue,
+          stateTag: this.elements.hudHeatCState,
+          fill: this.elements.hudHeatCFill,
+          progressbar: this.elements.hudHeatCProgressbar,
+        },
+        heatC
+      );
+    }
+
+    const worstHeatState = this._pickWorstHeatState(heatA?.state, heatB?.state, heatC?.state);
     this._updateContextBanner({ railsValid, heatState: worstHeatState, contextMessage });
 
     if (tutorial && hasTutorial) {
@@ -838,6 +822,7 @@ export class UIManager {
         activeTargetId,
         targetAStatus,
         targetBStatus,
+        targetCStatus,
       });
     }
 
@@ -858,14 +843,19 @@ export class UIManager {
     }
 
     if (completionStats) {
-      const isLevel2 = Boolean(completionStats.isLevel2);
+      const levelNumber = completionStats.levelNumber ?? 1;
+      const isGrandFinale = Boolean(completionStats.isGrandFinale);
+      const hasNextLevel = Boolean(completionStats.nextLevelId);
       const isDaily = Boolean(completionStats.isDailyRun);
+      const completeCard = this.elements.levelCompleteModal?.querySelector('.complete-card');
+      completeCard?.classList.toggle('is-grand-finale', !isDaily && isGrandFinale);
+
       if (this.elements.completeTitle) {
         this.elements.completeTitle.textContent = isDaily
           ? 'Daily Challenge Complete'
-          : isLevel2
-            ? 'Level 2 Complete'
-            : 'Level 1 Complete';
+          : isGrandFinale
+            ? 'Grand Alembic Mastered!'
+            : `Level ${levelNumber} Complete`;
       }
       if (this.elements.completeLevelName) {
         this.elements.completeLevelName.textContent = completionStats.levelTitle ?? levelTitle ?? '';
@@ -873,19 +863,30 @@ export class UIManager {
       if (this.elements.completeEyebrow) {
         this.elements.completeEyebrow.textContent = isDaily
           ? 'Daily Equilibrium Distilled'
-          : isLevel2
-            ? 'Dual Elixirs Purified'
-            : 'Pure Elixir Isolated';
+          : isGrandFinale
+            ? 'Capstone Victory · All 5 Chambers Conquered'
+            : levelNumber === 4
+              ? 'Fractured Network Balanced'
+              : levelNumber === 3
+                ? 'Chromatic Conduit Stabilized'
+                : levelNumber === 2
+                  ? 'Dual Elixirs Purified'
+                  : 'Pure Elixir Isolated';
       }
       if (this.elements.completeSubtitle) {
         this.elements.completeSubtitle.textContent = isDaily
           ? 'Today’s daily synthesis succeeded! Replaying today keeps the same seed and records only strictly better times or heat.'
-          : isLevel2
-            ? 'Both Target A and Target B crucibles are harmonized, split rail lanes are balanced, and twin elixirs are purified.'
-            : 'The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.';
+          : isGrandFinale
+            ? 'All three Grand Alembic vessels shimmer in harmonic equilibrium. You have mastered symmetry, polarity, branching conduits, and thermal alchemy!'
+            : levelNumber >= 2
+              ? 'All required crucibles and rail conduits are balanced in crystal harmony.'
+              : 'The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.';
       }
       if (this.elements.btnCompleteContinue) {
-        this.elements.btnCompleteContinue.classList.toggle('is-hidden', isLevel2 || isDaily);
+        this.elements.btnCompleteContinue.classList.toggle('is-hidden', isDaily || !hasNextLevel);
+        if (!isDaily && hasNextLevel) {
+          this.elements.btnCompleteContinue.textContent = `Continue to Level ${levelNumber + 1}`;
+        }
       }
       if (this.elements.btnCompleteNewPuzzle) {
         this.elements.btnCompleteNewPuzzle.classList.toggle('is-hidden', isDaily);
@@ -895,9 +896,7 @@ export class UIManager {
           ? 'Replay Today'
           : variationInfo?.isVariation
             ? 'Replay Seed'
-            : isLevel2
-              ? 'Replay Level 2'
-              : 'Replay';
+            : `Replay Level ${levelNumber}`;
       }
       if (this.elements.completeTime) {
         this.elements.completeTime.textContent = completionStats.timeText;
@@ -1436,11 +1435,36 @@ export class UIManager {
       this._activeRecordsLevelId = data.activeLevelId;
       this._lastRecordsSig = null;
     }
-    const levelId = this._activeRecordsLevelId;
-    const isLvl1 = levelId === LEVEL_ONE_TUTORIAL.id;
+    const levelId = LEVEL_CATALOG.some((l) => l.id === this._activeRecordsLevelId)
+      ? this._activeRecordsLevelId
+      : LEVEL_ONE_TUTORIAL.id;
 
-    this.elements.btnRecordsLvl1?.classList.toggle('is-active', isLvl1);
-    this.elements.btnRecordsLvl2?.classList.toggle('is-active', !isLvl1);
+    if (this.elements.recordsLevelTabs) {
+      const tabsSig = `${levelId}:${LEVEL_CATALOG.map((l) => (data.progress?.[l.id]?.completed ? '1' : '0')).join('')}`;
+      if (this._lastRecordsTabsSig !== tabsSig) {
+        this._lastRecordsTabsSig = tabsSig;
+        this.elements.recordsLevelTabs.textContent = '';
+        for (const lvl of LEVEL_CATALOG) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isActive = lvl.id === levelId;
+          btn.className = `gallery-tab ${isActive ? 'is-active' : ''}`;
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', String(isActive));
+          btn.textContent = `Level ${lvl.number}`;
+          btn.addEventListener('click', () => {
+            this.callbacks.onButtonClick?.();
+            this._activeRecordsLevelId = lvl.id;
+            this._lastRecordsSig = null;
+            this._lastRecordsTabsSig = null;
+            if (this._lastRecordsData) {
+              this._syncRecordsUI({ ...this._lastRecordsData, activeLevelId: lvl.id });
+            }
+          });
+          this.elements.recordsLevelTabs.appendChild(btn);
+        }
+      }
+    }
 
     const record = data.progress?.[levelId] ?? null;
     const replays = data.replaysByLevel?.[levelId] ?? [];
@@ -1859,91 +1883,186 @@ export class UIManager {
         : tut?.skipped
           ? 'Tutorial skipped'
           : 'Tutorial not finished';
-      this.elements.saveProgressSummary.textContent = `${count}/2 levels completed · ${tutLabel}`;
+      this.elements.saveProgressSummary.textContent = `${count}/${LEVEL_CATALOG.length} levels completed · ${tutLabel}`;
     }
   }
 
   _syncLevelSelectUI(progress) {
-    const p1 = progress[LEVEL_ONE_TUTORIAL.id];
-    const p2 = progress[LEVEL_TWO_DUAL_TARGET.id];
+    const grid = this.elements.levelSelectGrid;
+    if (!grid) return;
 
-    if (this.elements.lvl1StatusBadge) {
-      this.elements.lvl1StatusBadge.textContent = p1?.completed ? 'Completed ✓' : 'Not Completed';
-      this.elements.lvl1StatusBadge.classList.toggle('is-completed', Boolean(p1?.completed));
-    }
-    if (this.elements.lvl1BestTime) {
-      this.elements.lvl1BestTime.textContent = p1?.bestTimeText
-        ? `Best Time: ${p1.bestTimeText}`
-        : 'Best Time: —';
-    }
-    if (this.elements.lvl1BestHeat) {
-      this.elements.lvl1BestHeat.textContent = p1?.bestHeatText
-        ? `Best Heat: ${p1.bestHeatText}`
-        : 'Best Heat: —';
-    }
-    if (this.elements.btnSelectLevel1) {
-      this.elements.btnSelectLevel1.textContent = p1?.completed ? 'Replay Classic' : 'Play Classic';
+    const completedCount = LEVEL_CATALOG.filter((lvl) => progress?.[lvl.id]?.completed).length;
+    if (this.elements.levelSelectProgressPill) {
+      this.elements.levelSelectProgressPill.textContent = `${completedCount} / ${LEVEL_CATALOG.length} Completed`;
+      this.elements.levelSelectProgressPill.classList.toggle(
+        'is-completed',
+        completedCount === LEVEL_CATALOG.length
+      );
     }
 
-    if (this.elements.lvl2StatusBadge) {
-      this.elements.lvl2StatusBadge.textContent = p2?.completed ? 'Completed ✓' : 'Not Completed';
-      this.elements.lvl2StatusBadge.classList.toggle('is-completed', Boolean(p2?.completed));
+    const sig = LEVEL_CATALOG.map((lvl) => {
+      const rec = progress?.[lvl.id];
+      const unlocked = isLevelUnlocked(lvl.id, progress);
+      return `${lvl.id}:${unlocked}:${Boolean(rec?.completed)}:${rec?.bestTimeText ?? ''}:${rec?.bestHeatText ?? ''}`;
+    }).join('|');
+
+    if (sig === this._lastLevelSelectSig) {
+      return;
     }
-    if (this.elements.lvl2BestTime) {
-      this.elements.lvl2BestTime.textContent = p2?.bestTimeText
-        ? `Best Time: ${p2.bestTimeText}`
-        : 'Best Time: —';
-    }
-    if (this.elements.lvl2BestHeat) {
-      this.elements.lvl2BestHeat.textContent = p2?.bestHeatText
-        ? `Best Heat: ${p2.bestHeatText}`
-        : 'Best Heat: —';
-    }
-    if (this.elements.btnSelectLevel2) {
-      this.elements.btnSelectLevel2.textContent = p2?.completed ? 'Replay Classic' : 'Play Classic';
+    this._lastLevelSelectSig = sig;
+    grid.textContent = '';
+
+    for (const lvl of LEVEL_CATALOG) {
+      const rec = progress?.[lvl.id] ?? null;
+      const unlocked = isLevelUnlocked(lvl.id, progress);
+      const completed = Boolean(rec?.completed);
+      const isGrand = lvl.number === 5;
+      const totalShards = lvl.targets.reduce((acc, t) => acc + t.symmetry.shards.length, 0);
+
+      const card = document.createElement('article');
+      card.setAttribute('role', 'listitem');
+      card.className = `level-card${unlocked ? '' : ' is-locked'}${isGrand ? ' is-grand' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'level-card-top';
+
+      const diff = document.createElement('span');
+      diff.className = `difficulty-badge${isGrand ? ' is-grand' : lvl.number >= 2 ? ' is-adept' : ''}`;
+      diff.textContent = lvl.difficulty;
+
+      const status = document.createElement('span');
+      status.className = `completion-badge${completed ? ' is-completed' : unlocked ? '' : ' is-locked'}`;
+      status.textContent = completed
+        ? 'Completed ✓'
+        : unlocked
+          ? 'Unlocked'
+          : `🔒 Complete Level ${lvl.number - 1}`;
+
+      top.append(diff, status);
+
+      const title = document.createElement('h3');
+      title.className = 'level-card-title';
+      title.textContent = lvl.title;
+
+      const specs = document.createElement('div');
+      specs.className = 'level-preview-strip';
+      for (const specLabel of [
+        `◎ ${lvl.targets.length} ${lvl.targets.length === 1 ? 'Flask' : 'Flasks'}`,
+        `◇ ${totalShards} Shards`,
+        `⚡ ${lvl.nodes.length} Nodes · ${lvl.rails.length} Rails`,
+      ]) {
+        const tag = document.createElement('span');
+        tag.className = 'level-preview-tag';
+        tag.textContent = specLabel;
+        specs.appendChild(tag);
+      }
+
+      const desc = document.createElement('p');
+      desc.className = 'level-card-desc';
+      desc.textContent = lvl.description;
+
+      const footer = document.createElement('div');
+      footer.className = 'level-card-footer';
+
+      const records = document.createElement('div');
+      records.className = 'level-records';
+      const bestTime = document.createElement('span');
+      bestTime.className = 'best-time-label';
+      bestTime.textContent = rec?.bestTimeText ? `Best Time: ${rec.bestTimeText}` : 'Best Time: —';
+      const bestHeat = document.createElement('span');
+      bestHeat.className = 'best-time-label';
+      bestHeat.textContent = rec?.bestHeatText ? `Best Heat: ${rec.bestHeatText}` : 'Best Heat: —';
+      records.append(bestTime, bestHeat);
+
+      const actions = document.createElement('div');
+      actions.className = 'level-card-actions';
+
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.className = 'btn btn-primary btn-sm';
+      playBtn.textContent = !unlocked ? 'Locked' : completed ? 'Replay Classic' : 'Play Classic';
+      playBtn.disabled = !unlocked;
+      playBtn.setAttribute('aria-disabled', String(!unlocked));
+      playBtn.addEventListener('click', () => {
+        if (!unlocked) return;
+        this.callbacks.onButtonClick?.();
+        this.callbacks.onPlayLevel?.(lvl.id);
+      });
+
+      const varBtn = document.createElement('button');
+      varBtn.type = 'button';
+      varBtn.className = 'btn btn-secondary btn-sm';
+      varBtn.textContent = 'New Variation';
+      varBtn.disabled = !unlocked;
+      varBtn.setAttribute('aria-disabled', String(!unlocked));
+      varBtn.addEventListener('click', () => {
+        if (!unlocked) return;
+        this.callbacks.onButtonClick?.();
+        this.callbacks.onPlayLevelVariation?.(lvl.id);
+      });
+
+      const statsBtn = document.createElement('button');
+      statsBtn.type = 'button';
+      statsBtn.className = 'btn btn-ghost btn-sm';
+      statsBtn.textContent = 'Stats & Replays';
+      statsBtn.addEventListener('click', () => {
+        this.callbacks.onButtonClick?.();
+        this.callbacks.onOpenRecords?.(lvl.id);
+      });
+
+      actions.append(playBtn, varBtn, statsBtn);
+      footer.append(records, actions);
+      card.append(top, title, specs, desc, footer);
+      grid.appendChild(card);
     }
   }
 
-  _pickWorstHeatState(stateA, stateB) {
+  _pickWorstHeatState(...states) {
     const rank = {
       [HEAT_STATES.SAFE]: 0,
       [HEAT_STATES.WARNING]: 1,
       [HEAT_STATES.CRITICAL]: 2,
       [HEAT_STATES.OVERHEATED]: 3,
     };
-    const rA = rank[stateA] ?? 0;
-    const rB = rank[stateB] ?? 0;
-    return rB > rA ? stateB : stateA;
+    let worst = HEAT_STATES.SAFE;
+    let worstRank = 0;
+    for (const st of states) {
+      const r = rank[st] ?? 0;
+      if (r > worstRank) {
+        worst = st;
+        worstRank = r;
+      }
+    }
+    return worst;
   }
 
-  _updateDualTargetPanel({ activeTargetId, targetAStatus, targetBStatus }) {
-    const purifiedCount = (targetAStatus.purified ? 1 : 0) + (targetBStatus.purified ? 1 : 0);
+  _updateDualTargetPanel({ activeTargetId, targetAStatus, targetBStatus, targetCStatus = null }) {
+    const statuses = [
+      { id: 'target-a', label: 'Target A', pill: this.elements.dualTargetAPill, data: targetAStatus },
+      { id: 'target-b', label: 'Target B', pill: this.elements.dualTargetBPill, data: targetBStatus },
+    ];
+    if (targetCStatus) {
+      statuses.push({
+        id: 'target-c',
+        label: 'Target C',
+        pill: this.elements.dualTargetCPill,
+        data: targetCStatus,
+      });
+    }
+    this.elements.dualTargetCPill?.classList.toggle('is-hidden', !targetCStatus);
+
+    const purifiedCount = statuses.filter((s) => s.data.purified).length;
     if (this.elements.dualProgressLabel) {
-      this.elements.dualProgressLabel.textContent = `${purifiedCount} / 2 Targets Purified`;
+      this.elements.dualProgressLabel.textContent = `${purifiedCount} / ${statuses.length} Targets Purified`;
     }
 
-    const activeMarkerA = activeTargetId === 'target-a' ? '★ ' : '';
-    const activeMarkerB = activeTargetId === 'target-b' ? '★ ' : '';
-
-    const textA = targetAStatus.purified
-      ? `${activeMarkerA}Target A · Purified ✓`
-      : `${activeMarkerA}Target A · ${targetAStatus.snapped}/${targetAStatus.total} · ${targetAStatus.axisDegrees}°/${targetAStatus.desiredDegrees}°`;
-    const textB = targetBStatus.purified
-      ? `${activeMarkerB}Target B · Purified ✓`
-      : `${activeMarkerB}Target B · ${targetBStatus.snapped}/${targetBStatus.total} · ${targetBStatus.axisDegrees}°/${targetBStatus.desiredDegrees}°`;
-
-    this._setChecklistPill(
-      this.elements.dualTargetAPill,
-      textA,
-      targetAStatus.purified,
-      !targetAStatus.railsValid
-    );
-    this._setChecklistPill(
-      this.elements.dualTargetBPill,
-      textB,
-      targetBStatus.purified,
-      !targetBStatus.railsValid
-    );
+    for (const s of statuses) {
+      const marker = activeTargetId === s.id ? '★ ' : '';
+      const text = s.data.purified
+        ? `${marker}${s.label} · Purified ✓`
+        : `${marker}${s.label} · ${s.data.snapped}/${s.data.total} · ${s.data.axisDegrees}°/${s.data.desiredDegrees}°`;
+      this._setChecklistPill(s.pill, text, s.data.purified, !s.data.railsValid);
+    }
   }
 
   _updateTutorialPanel(tutorial) {

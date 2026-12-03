@@ -2,7 +2,6 @@ import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { UIManager } from './ui.js';
 import { Game } from './game.js';
-import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
  * Application bootstrap with error-safe state initialization.
@@ -25,10 +24,8 @@ function bootstrap() {
       onPlay: () => game?.playFromMenu(),
       onOpenDaily: () => game?.openDailyChallenge(),
       onStartDaily: () => game?.startDailyChallenge(),
-      onPlayLevel1: () => game?.enterGame(LEVEL_ONE_TUTORIAL.id, { classic: true }),
-      onPlayLevel2: () => game?.enterGame(LEVEL_TWO_DUAL_TARGET.id, { classic: true }),
-      onPlayLevel1Variation: () => game?.startNewVariation(LEVEL_ONE_TUTORIAL.id),
-      onPlayLevel2Variation: () => game?.startNewVariation(LEVEL_TWO_DUAL_TARGET.id),
+      onPlayLevel: (levelId) => game?.enterGame(levelId, { classic: true }),
+      onPlayLevelVariation: (levelId) => game?.startNewVariation(levelId),
       onNewPuzzle: () => game?.startNewVariation(),
       onReset: () => game?.enterGame(),
       onPause: () => game?.pauseGame(),

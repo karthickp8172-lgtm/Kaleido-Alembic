@@ -266,7 +266,10 @@ export class RailNetwork {
    */
   isValidForTarget(targetId) {
     for (const rail of this.rails) {
-      if ((rail.targetId === targetId || rail.targetId === 'both') && !rail.isValid) {
+      if (
+        (rail.targetId === targetId || rail.targetId === 'both' || rail.targetId === 'all') &&
+        !rail.isValid
+      ) {
         return false;
       }
     }

@@ -2258,3 +2258,41 @@ body.is-reduced-motion *::after {
   background: rgba(79, 240, 255, 0.08);
   border: 1px solid rgba(79, 240, 255, 0.24);
 }
+
+/* ---------- 5-Level Expansion & Grand Finale ---------- */
+
+.level-card.is-locked {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.level-card.is-locked .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.level-card.is-grand {
+  grid-column: 1 / -1;
+  border-color: rgba(255, 209, 102, 0.45);
+  background: linear-gradient(135deg, rgba(16, 18, 44, 0.9), rgba(32, 16, 52, 0.84));
+}
+
+.difficulty-badge.is-grand {
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.22), rgba(255, 78, 205, 0.22));
+  color: #ffe8a3;
+  border-color: rgba(255, 209, 102, 0.55);
+}
+
+.completion-badge.is-locked {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.complete-card.is-grand-finale {
+  border-color: rgba(255, 209, 102, 0.72);
+  box-shadow: 0 0 42px rgba(255, 209, 102, 0.25), 0 0 70px rgba(157, 78, 221, 0.22);
+}
+
+.complete-card.is-grand-finale .complete-title {
+  color: var(--accent-gold);
+}

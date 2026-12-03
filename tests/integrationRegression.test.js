@@ -1,7 +1,16 @@
 import { GAME_STATES, DEFAULT_SETTINGS, CHARGE_TYPES } from '../src/config.js';
 import { GameStateManager } from '../src/stateManager.js';
 import { SaveManager } from '../src/saveManager.js';
-import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from '../src/levels.js';
+import {
+  getNextLevelId,
+  isLevelUnlocked,
+  LEVEL_CATALOG,
+  LEVEL_FIVE_GRAND_ALEMBIC,
+  LEVEL_FOUR_FRACTURED,
+  LEVEL_ONE_TUTORIAL,
+  LEVEL_THREE_LABYRINTH,
+  LEVEL_TWO_DUAL_TARGET,
+} from '../src/levels.js';
 import { buildDailyChallengeSpec } from '../src/dailyChallenge.js';
 import { generatePuzzleVariation } from '../src/variationGenerator.js';
 import { SymmetryNetwork } from '../src/shards.js';
@@ -102,19 +111,23 @@ export const INTEGRATION_TESTS = [
     },
   },
   {
-    name: '2. Classic Level 1 & Level 2 full solve regression + replay playback + achievements stay deterministic',
+    name: '2. All 5 Classic levels, variations & Daily Challenge solve cleanly via PuzzleValidator & ReplayPlayer',
     run() {
       const storage = createMemoryStorage();
       const save = new SaveManager({ storage });
       save.load();
       const ach = new AchievementManager({ saveManager: save });
 
-      for (const levelDef of [
-        LEVEL_ONE_TUTORIAL,
-        LEVEL_TWO_DUAL_TARGET,
+      const cases = [
+        ...LEVEL_CATALOG,
         generatePuzzleVariation(LEVEL_TWO_DUAL_TARGET.id, { seed: 'AUDIT-2026' }),
+        generatePuzzleVariation(LEVEL_THREE_LABYRINTH.id, { seed: 'LABYRINTH-3' }),
+        generatePuzzleVariation(LEVEL_FOUR_FRACTURED.id, { seed: 'FRACTURED-4' }),
+        generatePuzzleVariation(LEVEL_FIVE_GRAND_ALEMBIC.id, { seed: 'GRAND-5' }),
         buildDailyChallengeSpec('2026-12-03').puzzleDefinition,
-      ]) {
+      ];
+
+      for (const levelDef of cases) {
         const rt = buildRuntimeFromLevel(levelDef);
         const rec = new ReplayRecorder();
         rec.reset(levelDef.id, levelDef.variation?.seed ?? null);
@@ -122,23 +135,25 @@ export const INTEGRATION_TESTS = [
         const initialCheck = rt.validator.validate({ ...rt });
         assert(!initialCheck.isComplete, `${levelDef.id} should not begin complete`);
 
-        // Apply solution placements, axis alignment, and node charges
         for (const t of rt.targets) {
-          const sol = levelDef.solution.targets[t.id];
-          t.symmetryNetwork.axisAngle = sol.desiredAxisAngle;
+          const sol = levelDef.sampleSolution.targets[t.id];
+          t.symmetryNetwork.targetAxisAngle = sol.axisAngle;
+          t.symmetryNetwork.axisAngle = sol.axisAngle;
           rec.recordAxisRotate(0.4, t.id, t.symmetryNetwork.axisAngle);
           for (const shard of t.symmetryNetwork.shards) {
-            const ptId = sol.shardPointMap[shard.id];
+            const ptId = sol.shardPoints[shard.id];
             const pt = t.symmetryNetwork.symmetryPoints.find((p) => p.id === ptId);
             shard.x = pt.x;
             shard.y = pt.y;
-            shard.snappedPointId = pt.id;
+            shard.targetX = pt.x;
+            shard.targetY = pt.y;
+            assert(t.symmetryNetwork._trySnapShard(shard), `Snap ${shard.id} -> ${ptId}`);
             rec.recordShardSnap(0.8, t.id, shard.id, shard.x, shard.y, pt.id);
           }
-          t.symmetryNetwork.recalculateState();
+          t.symmetryNetwork.update(0.016);
         }
-        for (const [nodeId, charge] of Object.entries(levelDef.solution.nodeCharges)) {
-          const node = rt.nodes.getNodeById(nodeId);
+        for (const [nodeId, charge] of Object.entries(levelDef.sampleSolution.nodeCharges)) {
+          const node = rt.nodes.getById(nodeId);
           node.setCharge(charge);
           rec.recordNodeCharge(1.2, nodeId, charge);
         }
@@ -168,6 +183,36 @@ export const INTEGRATION_TESTS = [
         didOverheat: false,
       });
       assert(achRes.newlyUnlocked.length >= 1, 'Completing Level 1 unlocks achievement');
+    },
+  },
+  {
+    name: '5. Sequential 5-level unlock progression persists across SaveManager reloads cleanly',
+    run() {
+      const storage = createMemoryStorage();
+      const save1 = new SaveManager({ storage });
+      save1.load();
+
+      let records = save1.getProgressRecords();
+      assert(isLevelUnlocked('level-01', records), 'Level 1 unlocked by default');
+      assert(!isLevelUnlocked('level-02', records), 'Level 2 locked before Level 1');
+      assert(!isLevelUnlocked('level-05', records), 'Level 5 locked initially');
+
+      const order = ['level-01', 'level-02', 'level-03', 'level-04', 'level-05'];
+      for (let i = 0; i < order.length; i += 1) {
+        const lvlId = order[i];
+        save1.recordLevelCompletion({ levelId: lvlId, timeSeconds: 18 + i, finalHeatPercent: 12 });
+        records = save1.getProgressRecords();
+        const nextId = getNextLevelId(lvlId);
+        if (nextId) {
+          assert(isLevelUnlocked(nextId, records), `Completing ${lvlId} unlocks ${nextId}`);
+        }
+      }
+
+      const save2 = new SaveManager({ storage });
+      save2.load();
+      const reloadedRecords = save2.getProgressRecords();
+      assertEqual(save2.getCompletedLevels().length, 5, 'All 5 completed levels persist across reload');
+      assert(isLevelUnlocked('level-05', reloadedRecords), 'Level 5 remains unlocked for replay');
     },
   },
   {

@@ -89,22 +89,25 @@
     <script type="module">
       import { runValidationSuite } from './validator.test.js';
       import { runSaveSuite } from './saveManager.test.js';
+      import { runVariationSuite } from './variationGenerator.test.js';
 
       const summaryEl = document.getElementById('testSummary');
       const listEl = document.getElementById('testList');
       const valReport = runValidationSuite();
       const saveReport = runSaveSuite();
+      const varReport = runVariationSuite();
 
-      const total = valReport.total + saveReport.total;
-      const passed = valReport.passed + saveReport.passed;
-      const failed = valReport.failed + saveReport.failed;
+      const total = valReport.total + saveReport.total + varReport.total;
+      const passed = valReport.passed + saveReport.passed + varReport.passed;
+      const failed = valReport.failed + saveReport.failed + varReport.failed;
 
-      summaryEl.textContent = `${passed}/${total} tests passed (Validation: ${valReport.passed}/${valReport.total} · Save: ${saveReport.passed}/${saveReport.total}) · ${failed} failed`;
+      summaryEl.textContent = `${passed}/${total} tests passed (Validation: ${valReport.passed}/${valReport.total} · Save: ${saveReport.passed}/${saveReport.total} · Variations [${varReport.seedsTested} seeds]: ${varReport.passed}/${varReport.total}) · ${failed} failed`;
       summaryEl.classList.add(failed === 0 ? 'pass' : 'fail');
 
       for (const [suiteLabel, report] of [
         ['Validation', valReport],
         ['Save System', saveReport],
+        ['Variations', varReport],
       ]) {
         for (const item of report.results) {
           const li = document.createElement('li');

@@ -402,10 +402,60 @@ body {
   color: var(--text-primary);
 }
 
+.hud-subtitle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .hud-subtitle {
   font-size: clamp(0.66rem, 0.95vw, 0.76rem);
   color: var(--accent-gold);
   letter-spacing: 0.05em;
+}
+
+.variation-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border-subtle);
+}
+
+.variation-badge.is-variation {
+  color: var(--accent-cyan);
+  background: rgba(79, 240, 255, 0.14);
+  border-color: rgba(79, 240, 255, 0.45);
+}
+
+.mode-badge {
+  display: inline-block;
+  margin: 6px auto 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+}
+
+.mode-badge.is-variation {
+  color: var(--accent-cyan);
+  border-color: rgba(79, 240, 255, 0.4);
+  background: rgba(79, 240, 255, 0.12);
+}
+
+.level-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .hud-telemetry {

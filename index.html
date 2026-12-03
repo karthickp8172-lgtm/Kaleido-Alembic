@@ -24,7 +24,10 @@
           <img src="./assets/emblem.svg" alt="" class="hud-emblem" />
           <div class="hud-titles">
             <span class="hud-title">Kaleido Alembic</span>
-            <span id="hud-phase-label" class="hud-subtitle">Chamber 01 · Charged Lattice</span>
+            <div class="hud-subtitle-row">
+              <span id="hud-phase-label" class="hud-subtitle">Chamber 01 · Charged Lattice</span>
+              <span id="hud-variation-badge" class="variation-badge">Classic</span>
+            </div>
           </div>
         </div>
 
@@ -95,6 +98,14 @@
           </button>
           <button id="btn-hud-reset" type="button" class="btn btn-ghost btn-sm">
             Restart
+          </button>
+          <button
+            id="btn-hud-new-puzzle"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            title="Generate a fresh seeded puzzle variation for this level"
+          >
+            New Puzzle
           </button>
           <button id="btn-hud-help" type="button" class="btn btn-ghost btn-sm">
             Controls
@@ -292,6 +303,7 @@
           <p class="modal-eyebrow">Apparatus Suspended</p>
           <h2 id="pause-title" class="modal-title">Chamber Paused</h2>
           <p id="pause-level-name" class="pause-subtitle">Level 1 · The First Distillation</p>
+          <p id="pause-mode-badge" class="mode-badge">Classic Layout</p>
           <p class="overheat-text">
             Timers and thermal simulation are frozen. Resume whenever you are ready to continue.
           </p>
@@ -301,6 +313,9 @@
             </button>
             <button id="btn-pause-restart" type="button" class="btn btn-secondary btn-lg">
               Restart Level
+            </button>
+            <button id="btn-pause-new-puzzle" type="button" class="btn btn-secondary btn-lg">
+              New Puzzle
             </button>
             <button id="btn-pause-settings" type="button" class="btn btn-secondary btn-lg">
               Settings
@@ -331,6 +346,9 @@
             <button id="btn-overheat-restart" type="button" class="btn btn-primary btn-lg">
               Retry
             </button>
+            <button id="btn-overheat-new-puzzle" type="button" class="btn btn-secondary btn-lg">
+              New Puzzle
+            </button>
             <button id="btn-overheat-menu" type="button" class="btn btn-secondary btn-lg">
               Main Menu
             </button>
@@ -350,6 +368,7 @@
           <p id="complete-eyebrow" class="modal-eyebrow complete-eyebrow">Pure Elixir Isolated</p>
           <h2 id="complete-title" class="modal-title complete-title">Level 1 Complete</h2>
           <p id="complete-level-name" class="complete-level-name">Level 1 · The First Distillation</p>
+          <p id="complete-mode-badge" class="mode-badge">Classic Layout</p>
           <p id="complete-subtitle" class="complete-subtitle">
             The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.
           </p>
@@ -371,6 +390,9 @@
             </button>
             <button id="btn-complete-replay" type="button" class="btn btn-secondary btn-lg">
               Replay
+            </button>
+            <button id="btn-complete-new-puzzle" type="button" class="btn btn-secondary btn-lg">
+              New Puzzle
             </button>
             <button id="btn-complete-menu" type="button" class="btn btn-ghost btn-lg">
               Main Menu
@@ -414,9 +436,14 @@
                     <span id="lvl1-best-time" class="best-time-label">Best Time: —</span>
                     <span id="lvl1-best-heat" class="best-time-label">Best Heat: —</span>
                   </div>
-                  <button id="btn-select-level1" type="button" class="btn btn-primary btn-sm">
-                    Play Level 1
-                  </button>
+                  <div class="level-card-actions">
+                    <button id="btn-select-level1" type="button" class="btn btn-primary btn-sm">
+                      Play Classic
+                    </button>
+                    <button id="btn-select-level1-variation" type="button" class="btn btn-secondary btn-sm">
+                      New Variation
+                    </button>
+                  </div>
                 </div>
               </article>
 
@@ -434,9 +461,14 @@
                     <span id="lvl2-best-time" class="best-time-label">Best Time: —</span>
                     <span id="lvl2-best-heat" class="best-time-label">Best Heat: —</span>
                   </div>
-                  <button id="btn-select-level2" type="button" class="btn btn-primary btn-sm">
-                    Play Level 2
-                  </button>
+                  <div class="level-card-actions">
+                    <button id="btn-select-level2" type="button" class="btn btn-primary btn-sm">
+                      Play Classic
+                    </button>
+                    <button id="btn-select-level2-variation" type="button" class="btn btn-secondary btn-sm">
+                      New Variation
+                    </button>
+                  </div>
                 </div>
               </article>
             </div>

@@ -119,6 +119,7 @@ Kaleido Alembic/
     ├── sound.js            # Procedural Web Audio API music & SFX manager
     ├── levels.js           # Level 1 & Level 2 structured definitions, objectives, and reference solutions
     ├── validator.js        # Centralized deterministic puzzle validation & snapshot caching
+    ├── variationGenerator.js # Seeded procedural variation builder & solvability verifier
     ├── tutorial.js         # 6-step interactive Level 1 guided tutorial manager
     ├── alembic.js          # Alembic vessel entity
     ├── shards.js           # SymmetryShard & SymmetryNetwork (drag, snap, axis alignment)
@@ -129,7 +130,8 @@ Kaleido Alembic/
 └── tests/
     ├── index.html          # Browser-based ES module runner for puzzle & save tests
     ├── validator.test.js   # Automated test suite for rules, solutions, caching, and restarts
-    └── saveManager.test.js # Automated test suite for persistence, schema versioning, and resets
+    ├── saveManager.test.js # Automated test suite for persistence, schema versioning, and resets
+    └── variationGenerator.test.js # Automated 100-seed procedural variation & fallback suite
 ```
 
 ---

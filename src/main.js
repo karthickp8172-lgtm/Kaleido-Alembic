@@ -23,8 +23,11 @@ function bootstrap() {
     ui = new UIManager({
       onButtonClick: () => game?.sound.playButtonClick(),
       onPlay: () => game?.playFromMenu(),
-      onPlayLevel1: () => game?.enterGame(LEVEL_ONE_TUTORIAL.id),
-      onPlayLevel2: () => game?.enterGame(LEVEL_TWO_DUAL_TARGET.id),
+      onPlayLevel1: () => game?.enterGame(LEVEL_ONE_TUTORIAL.id, { classic: true }),
+      onPlayLevel2: () => game?.enterGame(LEVEL_TWO_DUAL_TARGET.id, { classic: true }),
+      onPlayLevel1Variation: () => game?.startNewVariation(LEVEL_ONE_TUTORIAL.id),
+      onPlayLevel2Variation: () => game?.startNewVariation(LEVEL_TWO_DUAL_TARGET.id),
+      onNewPuzzle: () => game?.startNewVariation(),
       onReset: () => game?.enterGame(),
       onPause: () => game?.pauseGame(),
       onResume: () => game?.resumeGame(),

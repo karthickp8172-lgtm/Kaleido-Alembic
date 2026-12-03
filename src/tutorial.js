@@ -176,6 +176,7 @@ export class TutorialManager {
     const step = this.getCurrentStep();
     const heatPercent = heat.getHeatPercent();
     const heatSafe = heatPercent < HEAT_CONFIG.thresholds.criticalMin;
+    const desiredDeg = symmetryNetwork.getDesiredAxisDegrees();
 
     return {
       stepNumber: this.currentStepIndex + 1,
@@ -183,7 +184,7 @@ export class TutorialManager {
       stepId: step.id,
       stepTitle: this.isSkipped ? 'Purification Objective' : step.title,
       stepInstruction: this.isSkipped
-        ? 'Align all 4 shards at axis 0°, keep all rails valid, and keep heat below 80%.'
+        ? `Align all ${symmetryNetwork.shards.length} shards at axis ${desiredDeg}°, keep all rails valid, and keep heat below 80%.`
         : step.instruction,
       isSkipped: this.isSkipped,
       isComplete: this.isComplete,
@@ -192,7 +193,9 @@ export class TutorialManager {
         shardsDone:
           symmetryNetwork.shards.length > 0 &&
           symmetryNetwork.snappedCount === symmetryNetwork.shards.length,
-        axisText: symmetryNetwork.axisAligned ? 'Axis 0° ✓' : `Axis ${symmetryNetwork.getAxisDegrees()}°`,
+        axisText: symmetryNetwork.axisAligned
+          ? `Axis ${desiredDeg}° ✓`
+          : `Axis ${symmetryNetwork.getAxisDegrees()}°/${desiredDeg}°`,
         axisDone: symmetryNetwork.axisAligned,
         railsText: rails.isValid ? 'Rails Valid ✓' : 'Rail Conflict !',
         railsDone: rails.isValid,

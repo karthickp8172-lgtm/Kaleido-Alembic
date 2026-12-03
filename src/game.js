@@ -21,6 +21,7 @@ import { RailNetwork } from './rails.js';
 import { HeatSystem } from './heat.js';
 import { TutorialManager } from './tutorial.js';
 import { PuzzleValidator, VALIDATION_STATUS } from './validator.js';
+import { generatePuzzleVariation, generateSeedCode } from './variationGenerator.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -93,6 +94,7 @@ export class Game {
     this._applyReducedMotionClass();
 
     this.currentLevelId = LEVEL_ONE_TUTORIAL.id;
+    this.activeVariationSeed = null;
     this.level = getLevelDefinition(this.currentLevelId);
     this.targets = [];
     this.activeTargetIndex = 0;
@@ -102,7 +104,7 @@ export class Game {
     this._contextNote = null;
     this._contextNoteTimer = 0;
 
-    this._loadLevel(this.currentLevelId);
+    this._loadLevel(this.currentLevelId, { classic: true });
 
     this._onLoopFrame = this._loop.bind(this);
     this._onResize = this._handleResize.bind(this);
@@ -151,9 +153,19 @@ export class Game {
     return this.stateManager.currentState;
   }
 
-  _loadLevel(levelId) {
-    this.level = getLevelDefinition(levelId);
+  _loadLevel(levelId, options = {}) {
+    const useClassic =
+      options.classic === true || (!options.seed && this.activeVariationSeed === null);
+    const targetSeed = options.seed ?? this.activeVariationSeed;
+
+    this.level = useClassic
+      ? generatePuzzleVariation(levelId, { classic: true })
+      : generatePuzzleVariation(levelId, { seed: targetSeed });
+
     this.currentLevelId = this.level.id;
+    this.activeVariationSeed = this.level.variation?.isVariation
+      ? this.level.variation.seed
+      : null;
 
     this.targets = this.level.targets.map((targetCfg) => ({
       id: targetCfg.id,
@@ -225,21 +237,34 @@ export class Game {
 
   /**
    * Starts or restarts the specified level cleanly without duplicating listeners or loops.
+   * Preserves active variation seed when restarting unless explicit Classic or new seed is requested.
    * @param {string} [levelId]
+   * @param {object} [options]
+   * @param {boolean} [options.classic]
+   * @param {string | number | null} [options.seed]
    */
-  enterGame(levelId = this.currentLevelId) {
+  enterGame(levelId = this.currentLevelId, options = {}) {
     this.sound.unlock();
     this._endAllDrags();
-    this._loadLevel(levelId);
+    this._loadLevel(levelId, options);
     this.burstParticles = [];
     this.glowPulses = [];
     this.player.reset();
     this.tutorial.reset();
+    if (this.level.hasTutorial && this.level.variation?.isVariation) {
+      // Variation mode switches Level 1 panel directly to dynamic checklist without overwriting saved tutorial skip status
+      this.tutorial.skip();
+    }
     this.validator.invalidate();
     this._evaluateTargetPurification();
     this.levelElapsedTime = 0;
     this._contextNote = null;
     this._contextNoteTimer = 0;
+    if (this.level.variation?.isFallback) {
+      this._setContextNote('Variation fallback active — restored verified Classic layout.', 3.0);
+    } else if (this.level.variation?.isVariation) {
+      this._setContextNote(`Variation active · Seed ${this.level.variation.seed}`, 2.4);
+    }
 
     this.stateManager.startLevel(this.currentLevelId);
     this.input.clearTransient();
@@ -253,7 +278,19 @@ export class Game {
   }
 
   /**
-   * Starts from Main Menu Play button (Level 1 by default, or Level 2 if Level 1 is complete).
+   * Generates and launches a fresh deterministic variation seed for the given or current level.
+   * @param {string} [levelId]
+   */
+  startNewVariation(levelId = this.currentLevelId) {
+    let nextSeed = generateSeedCode();
+    if (nextSeed === this.activeVariationSeed) {
+      nextSeed = generateSeedCode();
+    }
+    this.enterGame(levelId, { classic: false, seed: nextSeed });
+  }
+
+  /**
+   * Starts from Main Menu Play button (Level 1 Classic by default, or Level 2 Classic if Level 1 is complete).
    */
   playFromMenu() {
     const nextId =
@@ -261,7 +298,7 @@ export class Game {
       !this.progress[LEVEL_TWO_DUAL_TARGET.id]?.completed
         ? LEVEL_TWO_DUAL_TARGET.id
         : LEVEL_ONE_TUTORIAL.id;
-    this.enterGame(nextId);
+    this.enterGame(nextId, { classic: true });
   }
 
   /**
@@ -396,7 +433,11 @@ export class Game {
    */
   continueToNextLevel() {
     if (this.currentLevelId === LEVEL_ONE_TUTORIAL.id) {
-      this.enterGame(LEVEL_TWO_DUAL_TARGET.id);
+      if (this.activeVariationSeed) {
+        this.startNewVariation(LEVEL_TWO_DUAL_TARGET.id);
+      } else {
+        this.enterGame(LEVEL_TWO_DUAL_TARGET.id, { classic: true });
+      }
     } else {
       this.returnToMenu();
     }
@@ -696,6 +737,13 @@ export class Game {
       saveSummary: {
         completedCount: this.saveManager.getCompletedLevels().length,
         tutorialStatus: this.tutorialStatus,
+      },
+      variationInfo: this.level.variation ?? {
+        isVariation: false,
+        isFallback: false,
+        mode: 'classic',
+        seed: null,
+        label: 'Classic Layout',
       },
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',

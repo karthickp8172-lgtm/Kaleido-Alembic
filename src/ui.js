@@ -35,7 +35,9 @@ export class UIManager {
       btnCredits: document.getElementById('btn-credits'),
 
       btnSelectLevel1: document.getElementById('btn-select-level1'),
+      btnSelectLevel1Variation: document.getElementById('btn-select-level1-variation'),
       btnSelectLevel2: document.getElementById('btn-select-level2'),
+      btnSelectLevel2Variation: document.getElementById('btn-select-level2-variation'),
       btnLevelSelectClose: document.getElementById('btn-level-select-close'),
       btnLevelSelectBack: document.getElementById('btn-level-select-back'),
       lvl1StatusBadge: document.getElementById('lvl1-status-badge'),
@@ -69,26 +71,31 @@ export class UIManager {
       btnHudRotateAxis: document.getElementById('btn-hud-rotate-axis'),
       btnHudPause: document.getElementById('btn-hud-pause'),
       btnHudReset: document.getElementById('btn-hud-reset'),
+      btnHudNewPuzzle: document.getElementById('btn-hud-new-puzzle'),
       btnHudHelp: document.getElementById('btn-hud-help'),
       btnHudMenu: document.getElementById('btn-hud-menu'),
       btnHelpBack: document.getElementById('btn-help-back'),
       btnHelpCloseIcon: document.getElementById('btn-help-close-icon'),
       btnPauseResume: document.getElementById('btn-pause-resume'),
       btnPauseRestart: document.getElementById('btn-pause-restart'),
+      btnPauseNewPuzzle: document.getElementById('btn-pause-new-puzzle'),
       btnPauseSettings: document.getElementById('btn-pause-settings'),
       btnPauseMenu: document.getElementById('btn-pause-menu'),
       btnOverheatRestart: document.getElementById('btn-overheat-restart'),
+      btnOverheatNewPuzzle: document.getElementById('btn-overheat-new-puzzle'),
       btnOverheatMenu: document.getElementById('btn-overheat-menu'),
       btnSkipTutorial: document.getElementById('btn-skip-tutorial'),
       btnSwitchTarget: document.getElementById('btn-switch-target'),
       btnCompleteContinue: document.getElementById('btn-complete-continue'),
       btnCompleteReplay: document.getElementById('btn-complete-replay'),
+      btnCompleteNewPuzzle: document.getElementById('btn-complete-new-puzzle'),
       btnCompleteMenu: document.getElementById('btn-complete-menu'),
 
       hudSelectionStatus: document.getElementById('hud-selection-status'),
       hudAlignmentPercent: document.getElementById('hud-alignment-percent'),
       hudRailStatus: document.getElementById('hud-rail-status'),
       hudPhaseLabel: document.getElementById('hud-phase-label'),
+      hudVariationBadge: document.getElementById('hud-variation-badge'),
 
       hudHeatPill: document.getElementById('hud-heat-pill'),
       hudHeatLabel: document.getElementById('hud-heat-label'),
@@ -122,10 +129,12 @@ export class UIManager {
       dualTargetBPill: document.getElementById('dual-target-b-pill'),
 
       pauseLevelName: document.getElementById('pause-level-name'),
+      pauseModeBadge: document.getElementById('pause-mode-badge'),
       overheatMessage: document.getElementById('overheat-message'),
       completeEyebrow: document.getElementById('complete-eyebrow'),
       completeTitle: document.getElementById('complete-title'),
       completeLevelName: document.getElementById('complete-level-name'),
+      completeModeBadge: document.getElementById('complete-mode-badge'),
       completeSubtitle: document.getElementById('complete-subtitle'),
       completeTime: document.getElementById('complete-time'),
       completeHeat: document.getElementById('complete-heat'),
@@ -215,7 +224,13 @@ export class UIManager {
     this._bindButton(this.elements.btnCredits, () => this.callbacks.onOpenCredits?.());
 
     this._bindButton(this.elements.btnSelectLevel1, () => this.callbacks.onPlayLevel1?.());
+    this._bindButton(this.elements.btnSelectLevel1Variation, () =>
+      this.callbacks.onPlayLevel1Variation?.()
+    );
     this._bindButton(this.elements.btnSelectLevel2, () => this.callbacks.onPlayLevel2?.());
+    this._bindButton(this.elements.btnSelectLevel2Variation, () =>
+      this.callbacks.onPlayLevel2Variation?.()
+    );
     this._bindButton(this.elements.btnLevelSelectClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnLevelSelectBack, () => this.callbacks.onCloseOverlay?.());
 
@@ -250,11 +265,13 @@ export class UIManager {
     this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.(), true);
     this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.(), true);
     this._bindButton(this.elements.btnHudReset, () => this.callbacks.onReset?.(), true);
+    this._bindButton(this.elements.btnHudNewPuzzle, () => this.callbacks.onNewPuzzle?.(), true);
     this._bindButton(this.elements.btnHudHelp, () => this.callbacks.onOpenHelp?.(), true);
     this._bindButton(this.elements.btnHudMenu, () => this.callbacks.onReturnToMenu?.(), true);
 
     this._bindButton(this.elements.btnPauseResume, () => this.callbacks.onResume?.());
     this._bindButton(this.elements.btnPauseRestart, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnPauseNewPuzzle, () => this.callbacks.onNewPuzzle?.());
     this._bindButton(this.elements.btnPauseSettings, () => this.callbacks.onOpenSettings?.());
     this._bindButton(this.elements.btnPauseMenu, () => this.callbacks.onReturnToMenu?.());
 
@@ -265,10 +282,12 @@ export class UIManager {
     this._bindButton(this.elements.btnHelpCloseIcon, () => this.callbacks.onCloseOverlay?.());
 
     this._bindButton(this.elements.btnOverheatRestart, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnOverheatNewPuzzle, () => this.callbacks.onNewPuzzle?.());
     this._bindButton(this.elements.btnOverheatMenu, () => this.callbacks.onReturnToMenu?.());
 
     this._bindButton(this.elements.btnCompleteContinue, () => this.callbacks.onContinueLevel?.());
     this._bindButton(this.elements.btnCompleteReplay, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnCompleteNewPuzzle, () => this.callbacks.onNewPuzzle?.());
     this._bindButton(this.elements.btnCompleteMenu, () => this.callbacks.onReturnToMenu?.());
 
     // Settings inputs
@@ -381,6 +400,7 @@ export class UIManager {
     settings,
     progress,
     saveSummary,
+    variationInfo,
     heatA,
     heatB,
     targetAStatus,
@@ -495,7 +515,11 @@ export class UIManager {
         this.elements.btnCompleteContinue.classList.toggle('is-hidden', isLevel2);
       }
       if (this.elements.btnCompleteReplay) {
-        this.elements.btnCompleteReplay.textContent = isLevel2 ? 'Replay Level 2' : 'Replay';
+        this.elements.btnCompleteReplay.textContent = variationInfo?.isVariation
+          ? 'Replay Seed'
+          : isLevel2
+            ? 'Replay Level 2'
+            : 'Replay';
       }
       if (this.elements.completeTime) {
         this.elements.completeTime.textContent = completionStats.timeText;
@@ -509,6 +533,21 @@ export class UIManager {
 
     if (this.elements.hudPhaseLabel && levelTitle) {
       this.elements.hudPhaseLabel.textContent = levelTitle;
+    }
+
+    const isVar = Boolean(variationInfo?.isVariation);
+    const modeLabel = isVar ? `Seed: ${variationInfo.seed}` : variationInfo?.label ?? 'Classic Layout';
+    if (this.elements.hudVariationBadge) {
+      this.elements.hudVariationBadge.textContent = isVar ? `Seed ${variationInfo.seed}` : 'Classic';
+      this.elements.hudVariationBadge.classList.toggle('is-variation', isVar);
+    }
+    if (this.elements.pauseModeBadge) {
+      this.elements.pauseModeBadge.textContent = modeLabel;
+      this.elements.pauseModeBadge.classList.toggle('is-variation', isVar);
+    }
+    if (this.elements.completeModeBadge) {
+      this.elements.completeModeBadge.textContent = modeLabel;
+      this.elements.completeModeBadge.classList.toggle('is-variation', isVar);
     }
   }
 
@@ -567,7 +606,7 @@ export class UIManager {
         : 'Best Heat: —';
     }
     if (this.elements.btnSelectLevel1) {
-      this.elements.btnSelectLevel1.textContent = p1?.completed ? 'Replay Level 1' : 'Play Level 1';
+      this.elements.btnSelectLevel1.textContent = p1?.completed ? 'Replay Classic' : 'Play Classic';
     }
 
     if (this.elements.lvl2StatusBadge) {
@@ -585,7 +624,7 @@ export class UIManager {
         : 'Best Heat: —';
     }
     if (this.elements.btnSelectLevel2) {
-      this.elements.btnSelectLevel2.textContent = p2?.completed ? 'Replay Level 2' : 'Play Level 2';
+      this.elements.btnSelectLevel2.textContent = p2?.completed ? 'Replay Classic' : 'Play Classic';
     }
   }
 

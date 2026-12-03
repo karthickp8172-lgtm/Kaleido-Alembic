@@ -28,6 +28,11 @@ import {
   assignKeyBinding,
   formatKeyCode,
 } from './accessibility.js';
+import {
+  GhostOverlayRunner,
+  ReplayPlayer,
+  ReplayRecorder,
+} from './replay.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -113,7 +118,15 @@ export class Game {
     this.overheatedFlaskLabel = null;
     this._dualPurifyHoldTimer = 0;
     this._hadPlayerRailConflict = false;
+    this._invalidRailActionCount = 0;
     this._peakRunHeatPercent = 0;
+    this._lastCompletedReplayId = null;
+    this.replayRecorder = new ReplayRecorder();
+    this.replayPlayer = null;
+    this.ghostRunner = null;
+    this.ghostEnabled = false;
+    this._ghostExplicitlyRequested = false;
+    this.activeRecordsLevelId = LEVEL_ONE_TUTORIAL.id;
     this._achievementToastQueue = [];
     this._activeAchievementToast = null;
     this._achievementToastTimer = 0;
@@ -147,6 +160,9 @@ export class Game {
     this._achievementToastQueue = [];
     this._activeAchievementToast = null;
     this._achievementToastTimer = 0;
+    this._lastCompletedReplayId = null;
+    this.ghostRunner = null;
+    this.ghostEnabled = false;
     this.sound.applySettings(this.settings);
     this._applyAccessibilityStyles();
     this._applyGlassThemeClass();
@@ -328,6 +344,11 @@ export class Game {
     this.glowPulses = [];
     this.player.reset();
     this.tutorial.reset();
+    this.replayPlayer = null;
+    this.replayRecorder.reset(this.currentLevelId, this.activeVariationSeed);
+    this._invalidRailActionCount = 0;
+    this._ghostExplicitlyRequested = false;
+    this._setupGhostForCurrentLevel();
     if (this.level.hasTutorial && this.level.variation?.isVariation) {
       // Variation mode switches Level 1 panel directly to dynamic checklist without overwriting saved tutorial skip status
       this.tutorial.skip();
@@ -434,6 +455,104 @@ export class Game {
 
   openLevelSelect() {
     this._openModalScreen(GAME_STATES.LEVEL_SELECT);
+  }
+
+  openLevelRecords(levelId = this.currentLevelId) {
+    this.activeRecordsLevelId =
+      levelId === LEVEL_TWO_DUAL_TARGET.id ? LEVEL_TWO_DUAL_TARGET.id : LEVEL_ONE_TUTORIAL.id;
+    this._openModalScreen(GAME_STATES.RECORDS);
+  }
+
+  _setupGhostForCurrentLevel() {
+    const bestReplay = this.saveManager.getBestReplayForLevel(
+      this.currentLevelId,
+      this.activeVariationSeed
+    );
+    if (!bestReplay) {
+      this.ghostRunner = null;
+      this.ghostEnabled = false;
+      return;
+    }
+    try {
+      this.ghostRunner = new GhostOverlayRunner(bestReplay);
+      // Do not show ghost during Classic tutorial unless explicitly requested by player
+      const inTutorial = Boolean(this.level.hasTutorial && !this.tutorial.isSkipped);
+      this.ghostEnabled = inTutorial ? this._ghostExplicitlyRequested : false;
+    } catch (err) {
+      console.warn('[Kaleido Alembic] Failed to prepare ghost runner:', err);
+      this.ghostRunner = null;
+      this.ghostEnabled = false;
+    }
+  }
+
+  toggleGhost() {
+    if (!this.stateManager.isPlaying() || !this.ghostRunner) {
+      return false;
+    }
+    this.ghostEnabled = !this.ghostEnabled;
+    if (this.ghostEnabled) {
+      this._ghostExplicitlyRequested = true;
+    }
+    this._syncUI();
+    return this.ghostEnabled;
+  }
+
+  watchReplay(replayId = null, preferredLevelId = this.currentLevelId) {
+    const targetReplay = replayId
+      ? this.saveManager.getReplayById(replayId)
+      : this.saveManager.getBestReplayForLevel(preferredLevelId, this.activeVariationSeed);
+    if (!targetReplay) {
+      return false;
+    }
+    try {
+      this.replayPlayer = new ReplayPlayer(targetReplay);
+      this.replayPlayer.play();
+    } catch (err) {
+      console.warn('[Kaleido Alembic] Unable to play invalid replay:', err);
+      this.replayPlayer = null;
+      return false;
+    }
+    this._endAllDrags();
+    this.input.clearTransient();
+    this.stateManager.startReplay(this.state);
+    this._updateMusicDucking();
+    this._syncUI();
+    return true;
+  }
+
+  toggleReplayPlayPause() {
+    if (!this.stateManager.isReplay() || !this.replayPlayer) {
+      return;
+    }
+    this.replayPlayer.togglePlayPause();
+    this._syncUI();
+  }
+
+  restartReplay() {
+    if (!this.stateManager.isReplay() || !this.replayPlayer) {
+      return;
+    }
+    this.replayPlayer.restart();
+    this._syncUI();
+  }
+
+  seekReplay(ratio) {
+    if (!this.stateManager.isReplay() || !this.replayPlayer) {
+      return;
+    }
+    const clampedRatio = Math.max(0, Math.min(1, Number(ratio) || 0));
+    this.replayPlayer.seek(clampedRatio * this.replayPlayer.duration);
+    this._syncUI();
+  }
+
+  exitReplay() {
+    if (!this.stateManager.isReplay()) {
+      return;
+    }
+    this.replayPlayer = null;
+    this.stateManager.exitReplay();
+    this._updateMusicDucking();
+    this._syncUI();
   }
 
   openAchievements() {
@@ -618,6 +737,10 @@ export class Game {
     }
     const changed = this.nodes.cycleNodeCharge();
     if (changed) {
+      const selected = this.nodes.getSelectedNode();
+      if (selected) {
+        this.replayRecorder.recordNodeCharge(this.levelElapsedTime, selected.id, selected.charge);
+      }
       this.player.recordInteraction();
       this.rails.evaluate(this.nodes);
       this.validator.invalidate();
@@ -657,6 +780,11 @@ export class Game {
       ? -axisTarget.symmetryNetwork.axisStepRadians
       : axisTarget.symmetryNetwork.axisStepRadians;
     axisTarget.symmetryNetwork.rotateAxis(delta);
+    this.replayRecorder.recordAxisRotate(
+      this.levelElapsedTime,
+      axisTarget.id,
+      axisTarget.symmetryNetwork.targetAxisAngle
+    );
     this.validator.invalidate();
     this.player.recordInteraction();
   }
@@ -815,12 +943,35 @@ export class Game {
     const hottest = this._getHighestHeatTarget();
     const finalHeatPercent = hottest.heat.getHeatPercent();
     const finalHeatText = `${finalHeatPercent}% · ${hottest.heat.getCelsius()}°C`;
+    const avgAlignment = Math.round(
+      this.targets.reduce((acc, t) => acc + t.symmetryNetwork.alignmentPercent, 0) /
+        Math.max(1, this.targets.length)
+    );
+
+    const replay = this.replayRecorder.buildReplay({
+      duration: this.levelElapsedTime,
+      timeText,
+      finalHeatPercent,
+      invalidRailActions: this._invalidRailActionCount,
+    });
+    if (replay) {
+      this.saveManager.saveReplay(replay);
+      this._lastCompletedReplayId = replay.id;
+    } else {
+      this._lastCompletedReplayId = null;
+    }
+
     this.saveManager.recordLevelCompletion({
       levelId: this.currentLevelId,
       timeSeconds: this.levelElapsedTime,
       timeText,
       finalHeatPercent,
       finalHeatText,
+      invalidRailActions: this._invalidRailActionCount,
+      actionCount: this.replayRecorder.actionCount,
+      isVariation: Boolean(this.level.variation?.isVariation),
+      seed: this.activeVariationSeed,
+      replayId: replay?.id ?? null,
     });
     if (this.level.hasTutorial && !this.tutorial.isSkipped) {
       this.saveManager.recordTutorialStatus({ completed: true });
@@ -828,10 +979,6 @@ export class Game {
     this.progress = this.saveManager.getProgressRecords();
     this.tutorialStatus = this.saveManager.getTutorialStatus();
 
-    const avgAlignment = Math.round(
-      this.targets.reduce((acc, t) => acc + t.symmetryNetwork.alignmentPercent, 0) /
-        Math.max(1, this.targets.length)
-    );
     const { newlyUnlocked } = this.achievements.recordLevelCompletion({
       levelId: this.currentLevelId,
       isVariation: Boolean(this.level.variation?.isVariation),
@@ -934,6 +1081,32 @@ export class Game {
       },
       achievementSummary: this.achievements.getSummary(),
       activeToast: this._activeAchievementToast,
+      ghostInfo: {
+        available: Boolean(this.ghostRunner),
+        enabled: Boolean(this.ghostEnabled),
+        timeText: this.ghostRunner?.player?.replay?.timeText ?? null,
+      },
+      recordsPanelData: {
+        activeLevelId: this.activeRecordsLevelId,
+        progress: this.progress,
+        replaysByLevel: {
+          [LEVEL_ONE_TUTORIAL.id]: this.saveManager.getReplays(LEVEL_ONE_TUTORIAL.id),
+          [LEVEL_TWO_DUAL_TARGET.id]: this.saveManager.getReplays(LEVEL_TWO_DUAL_TARGET.id),
+        },
+      },
+      replayInfo: this.stateManager.isReplay() && this.replayPlayer
+        ? {
+            levelTitle: this.replayPlayer.level.title,
+            modeLabel: this.replayPlayer.replay.isVariation
+              ? `Variation · Seed ${this.replayPlayer.replay.seed}`
+              : 'Classic Layout',
+            isPlaying: this.replayPlayer.isPlaying,
+            currentTimeText: this._formatDuration(this.replayPlayer.currentTime),
+            durationText: this._formatDuration(this.replayPlayer.duration),
+            progressRatio: this.replayPlayer.getProgressRatio(),
+          }
+        : null,
+      lastCompletedReplayId: this._lastCompletedReplayId,
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',
         percent: targetA.heat.getHeatPercent(),
@@ -1034,7 +1207,15 @@ export class Game {
     }
 
     const transitioned = this._handleGlobalShortcuts();
-    if (!transitioned && this.stateManager.isPlaying()) {
+    if (!transitioned && this.stateManager.isReplay() && this.replayPlayer) {
+      const prevRatio = Math.round(this.replayPlayer.getProgressRatio() * 200);
+      const wasPlaying = this.replayPlayer.isPlaying;
+      this.replayPlayer.update(dt);
+      const nextRatio = Math.round(this.replayPlayer.getProgressRatio() * 200);
+      if (prevRatio !== nextRatio || wasPlaying !== this.replayPlayer.isPlaying) {
+        this._syncUI();
+      }
+    } else if (!transitioned && this.stateManager.isPlaying()) {
       this._updatePlayingState(dt);
     } else if (!transitioned && this.state === GAME_STATES.GAME_OVER) {
       for (const target of this.targets) {
@@ -1069,6 +1250,10 @@ export class Game {
     }
 
     if (this.input.wasKeyPressed('Escape')) {
+      if (this.stateManager.isReplay()) {
+        this.exitReplay();
+        return true;
+      }
       if (this.stateManager.isModal()) {
         this.closeHelp();
         return true;
@@ -1172,6 +1357,15 @@ export class Game {
         if (!handled && this.settings.mouseAssistedMovement !== false) {
           const selectedShardCtx = this._getSelectedShardContext();
           if (selectedShardCtx?.target.symmetryNetwork.trySnapSelectedToPointAt(click.x, click.y)) {
+            const snapped = selectedShardCtx.shard;
+            this.replayRecorder.recordShardDrop(
+              this.levelElapsedTime,
+              selectedShardCtx.target.id,
+              snapped.id,
+              snapped.targetX,
+              snapped.targetY,
+              snapped.snappedPointId
+            );
             this.validator.invalidate();
             this._evaluateTargetPurification();
             this.player.recordInteraction();
@@ -1213,6 +1407,16 @@ export class Game {
         for (const target of this.targets) {
           if (target.symmetryNetwork.draggingShardId) {
             target.symmetryNetwork.dragTo(pointer.x, pointer.y);
+            const dragged = target.symmetryNetwork.getSelectedShard();
+            if (dragged) {
+              this.replayRecorder.recordShardDragSample(
+                this.levelElapsedTime,
+                target.id,
+                dragged.id,
+                dragged.targetX,
+                dragged.targetY
+              );
+            }
           }
         }
       }
@@ -1222,12 +1426,43 @@ export class Game {
     const pointerUp = this.input.consumePointerUp();
     const anyTargetDragging = this.targets.some((t) => t.symmetryNetwork.draggingShardId !== null);
     if (pointerUp || (!pointer.isDown && (this.nodes.draggingNodeId || anyTargetDragging))) {
+      const activeNodeBeforeEnd = this.nodes.draggingNodeId ? this.nodes.getById(this.nodes.draggingNodeId) : null;
       const nodeResult = this.nodes.endPointerInteraction();
+      if (nodeResult.ended && activeNodeBeforeEnd) {
+        if (nodeResult.didMove) {
+          this.replayRecorder.recordNodeMove(
+            this.levelElapsedTime,
+            activeNodeBeforeEnd.id,
+            activeNodeBeforeEnd.targetX,
+            activeNodeBeforeEnd.targetY
+          );
+        } else {
+          this.replayRecorder.recordNodeCharge(
+            this.levelElapsedTime,
+            activeNodeBeforeEnd.id,
+            activeNodeBeforeEnd.charge
+          );
+        }
+      }
       let shardEnded = false;
       for (const target of this.targets) {
+        const draggingId = target.symmetryNetwork.draggingShardId;
         const res = target.symmetryNetwork.endDrag();
         if (res.ended) {
           shardEnded = true;
+          if (draggingId && res.moved) {
+            const s = target.symmetryNetwork.shards.find((item) => item.id === draggingId);
+            if (s) {
+              this.replayRecorder.recordShardDrop(
+                this.levelElapsedTime,
+                target.id,
+                s.id,
+                s.targetX,
+                s.targetY,
+                s.snappedPointId
+              );
+            }
+          }
         }
       }
       if (nodeResult.ended || shardEnded) {
@@ -1310,8 +1545,14 @@ export class Game {
       }
 
       if (chargeChanged) {
+        this.replayRecorder.recordNodeCharge(
+          this.levelElapsedTime,
+          selectedNode.id,
+          selectedNode.charge
+        );
         this.player.recordInteraction();
         this.rails.evaluate(this.nodes);
+        this.validator.invalidate();
         this._syncUI();
       }
     } else if (!isButtonFocused && !selectedShardCtx) {
@@ -1385,6 +1626,7 @@ export class Game {
       if (effect.type === 'collision') {
         if (this.levelElapsedTime > 0.05) {
           this._hadPlayerRailConflict = true;
+          this._invalidRailActionCount += 1;
         }
         this.sound.playRailInvalid();
         this._spawnGlowPulse(effect.x, effect.y, 12, 60, '#ff4d6d');
@@ -1570,6 +1812,13 @@ export class Game {
    * Pure rendering step separated from simulation logic.
    */
   render() {
+    const isReplayMode = this.stateManager.isReplay() && Boolean(this.replayPlayer);
+    const replayScene = isReplayMode ? this.replayPlayer.getSceneData() : null;
+    const ghostSnapshot =
+      !isReplayMode && this.stateManager.isPlaying() && this.ghostEnabled && this.ghostRunner
+        ? this.ghostRunner.getSnapshotAt(this.levelElapsedTime)
+        : null;
+
     this.renderer.render({
       state: this.state,
       elapsedTime: this.elapsedTime,
@@ -1579,15 +1828,16 @@ export class Game {
       particleEffects: this.settings.particleEffects,
       theme: this.achievements.getActiveTheme(),
       particles: this.particles,
-      burstParticles: this.burstParticles,
-      glowPulses: this.glowPulses,
-      targets: this.targets,
-      activeTargetIndex: this.activeTargetIndex,
+      burstParticles: isReplayMode ? [] : this.burstParticles,
+      glowPulses: isReplayMode ? [] : this.glowPulses,
+      ghost: ghostSnapshot,
+      targets: isReplayMode ? replayScene.targets : this.targets,
+      activeTargetIndex: isReplayMode ? 0 : this.activeTargetIndex,
       player: this.player,
-      nodes: this.nodes.getAll(),
-      rails: this.rails.getAll(),
-      railNetwork: this.rails,
-      isPuzzleStateValid: this.isPuzzleStateValid(),
+      nodes: isReplayMode ? replayScene.nodes : this.nodes.getAll(),
+      rails: isReplayMode ? replayScene.rails : this.rails.getAll(),
+      railNetwork: isReplayMode ? replayScene.railNetwork : this.rails,
+      isPuzzleStateValid: isReplayMode ? false : this.isPuzzleStateValid(),
     });
   }
 

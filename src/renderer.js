@@ -57,6 +57,57 @@ export class Renderer {
   }
 
   /**
+   * Renders a translucent non-blocking ghost silhouette from a previous successful run.
+   */
+  _drawGhostLayer(ctx, ghost, elapsedTime, reducedMotion = false) {
+    ctx.save();
+    const shimmer = reducedMotion ? 0.28 : 0.24 + 0.06 * Math.sin(elapsedTime * 3);
+
+    for (const axis of ghost.axes ?? []) {
+      ctx.save();
+      ctx.translate(axis.centerX, axis.centerY);
+      ctx.rotate(axis.axisAngle);
+      ctx.strokeStyle = `rgba(79, 240, 255, ${shimmer * 0.85})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 9]);
+      ctx.beginPath();
+      ctx.moveTo(0, -(axis.axisLength ?? 220));
+      ctx.lineTo(0, axis.axisLength ?? 220);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const shard of ghost.shards ?? []) {
+      ctx.save();
+      ctx.translate(shard.x, shard.y);
+      ctx.globalAlpha = shimmer;
+      ctx.beginPath();
+      const r = (shard.radius ?? 19) * 0.92;
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.85, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.85, 0);
+      ctx.closePath();
+      ctx.fillStyle = shard.snappedPointId ? 'rgba(255, 209, 102, 0.35)' : 'rgba(79, 240, 255, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = shard.snappedPointId ? PALETTE.gold : PALETTE.cyan;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '700 8px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#e6f4ff';
+      ctx.fillText(`G${shard.label}`, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Synchronizes the backing canvas pixel buffer with the displayed CSS size and devicePixelRatio.
    */
   resize() {
@@ -95,6 +146,7 @@ export class Renderer {
     const showChamber =
       scene.state === GAME_STATES.LEVEL_1 ||
       scene.state === GAME_STATES.LEVEL_2 ||
+      scene.state === GAME_STATES.REPLAY ||
       scene.state === GAME_STATES.PAUSED ||
       scene.state === GAME_STATES.GAME_OVER ||
       scene.state === GAME_STATES.LEVEL_COMPLETE;
@@ -110,6 +162,9 @@ export class Renderer {
       const isDualTarget = targets.length > 1;
       for (const target of targets) {
         this._drawSymmetryLattice(ctx, target.symmetryNetwork, scene.elapsedTime);
+      }
+      if (scene.ghost) {
+        this._drawGhostLayer(ctx, scene.ghost, scene.elapsedTime, reducedMotion);
       }
       this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime, reducedMotion, highContrast);
       for (let i = 0; i < targets.length; i += 1) {

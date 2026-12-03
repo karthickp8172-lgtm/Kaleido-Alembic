@@ -90,6 +90,9 @@
           <button id="btn-hud-select-next" type="button" class="btn btn-ghost btn-sm" title="Cycle shard or node selection">
             Select (F)
           </button>
+          <button id="btn-hud-ghost" type="button" class="btn btn-ghost btn-sm is-hidden" title="Toggle ghost run silhouette">
+            Ghost: Off
+          </button>
           <button id="btn-hud-cycle-charge" type="button" class="btn btn-primary btn-sm is-hidden">
             Charge (C)
           </button>
@@ -398,6 +401,9 @@
             <button id="btn-complete-replay" type="button" class="btn btn-secondary btn-lg">
               Replay
             </button>
+            <button id="btn-complete-watch-replay" type="button" class="btn btn-secondary btn-lg">
+              Watch Replay
+            </button>
             <button id="btn-complete-new-puzzle" type="button" class="btn btn-secondary btn-lg">
               New Puzzle
             </button>
@@ -450,6 +456,9 @@
                     <button id="btn-select-level1-variation" type="button" class="btn btn-secondary btn-sm">
                       New Variation
                     </button>
+                    <button id="btn-stats-level1" type="button" class="btn btn-ghost btn-sm">
+                      Stats &amp; Replays
+                    </button>
                   </div>
                 </div>
               </article>
@@ -474,6 +483,9 @@
                     </button>
                     <button id="btn-select-level2-variation" type="button" class="btn btn-secondary btn-sm">
                       New Variation
+                    </button>
+                    <button id="btn-stats-level2" type="button" class="btn btn-ghost btn-sm">
+                      Stats &amp; Replays
                     </button>
                   </div>
                 </div>
@@ -712,6 +724,108 @@
             </button>
             <button id="btn-settings-back" type="button" class="btn btn-primary">
               Done
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Replay Playback HUD Overlay -->
+      <section id="replay-panel" class="replay-panel is-hidden" role="region" aria-label="Replay Playback Controls">
+        <div class="replay-top-row">
+          <div class="replay-meta">
+            <span class="difficulty-badge">Replay Viewer</span>
+            <span id="replay-level-title" class="replay-title">Level 1 · Classic Layout</span>
+          </div>
+          <div class="replay-controls">
+            <button id="btn-replay-play-pause" type="button" class="btn btn-primary btn-sm">
+              Pause
+            </button>
+            <button id="btn-replay-restart" type="button" class="btn btn-secondary btn-sm">
+              Restart
+            </button>
+            <button id="btn-replay-exit" type="button" class="btn btn-ghost btn-sm">
+              Exit Replay
+            </button>
+          </div>
+        </div>
+        <div class="replay-timeline-row">
+          <input
+            id="replay-timeline"
+            type="range"
+            min="0"
+            max="1000"
+            value="0"
+            aria-label="Replay Timeline Seek"
+            class="setting-slider replay-slider"
+          />
+          <span id="replay-time-label" class="replay-timecode">00:00.0 / 00:00.0</span>
+        </div>
+      </section>
+
+      <!-- Level Statistics & Replays Modal -->
+      <section
+        id="replay-stats-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="records-title"
+      >
+        <div class="modal-card gallery-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Chronicles &amp; Records</p>
+              <h2 id="records-title" class="modal-title">Level Performance &amp; Replays</h2>
+            </div>
+            <button id="btn-records-close" type="button" class="btn-icon" aria-label="Close records">
+              ✕
+            </button>
+          </div>
+
+          <div class="gallery-toolbar">
+            <div class="gallery-tabs" role="tablist" aria-label="Level record tabs">
+              <button id="btn-records-lvl1" type="button" class="gallery-tab is-active">
+                Level 1
+              </button>
+              <button id="btn-records-lvl2" type="button" class="gallery-tab">
+                Level 2
+              </button>
+            </div>
+          </div>
+
+          <div class="modal-body gallery-body">
+            <div class="records-best-grid">
+              <div class="stat-box">
+                <span class="stat-label">Best Time</span>
+                <span id="rec-best-time" class="stat-value">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Lowest Heat</span>
+                <span id="rec-best-heat" class="stat-value">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Fewest Invalid Rails</span>
+                <span id="rec-best-invalid" class="stat-value">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Fewest Actions</span>
+                <span id="rec-best-actions" class="stat-value">—</span>
+              </div>
+            </div>
+
+            <div class="records-section">
+              <h3 class="records-subheading">Saved Replays (Max 3 Kept)</h3>
+              <div id="records-replays-list" class="records-list"></div>
+            </div>
+
+            <div class="records-section">
+              <h3 class="records-subheading">Recent Completed Attempts (Last 5)</h3>
+              <div id="records-attempts-list" class="records-list"></div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-records-back" type="button" class="btn btn-primary">
+              Back
             </button>
           </div>
         </div>

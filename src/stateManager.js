@@ -4,6 +4,7 @@ const PLAYING_STATES = new Set([GAME_STATES.LEVEL_1, GAME_STATES.LEVEL_2]);
 const MODAL_STATES = new Set([
   GAME_STATES.HELP,
   GAME_STATES.LEVEL_SELECT,
+  GAME_STATES.RECORDS,
   GAME_STATES.ACHIEVEMENTS,
   GAME_STATES.SETTINGS,
   GAME_STATES.CREDITS,
@@ -20,6 +21,34 @@ export class GameStateManager {
     this.activeLevelState = GAME_STATES.LEVEL_1;
     this.returnStateFromPause = GAME_STATES.LEVEL_1;
     this.returnStateFromModal = GAME_STATES.MENU;
+    this.returnStateFromReplay = GAME_STATES.MENU;
+  }
+
+  isReplay(state = this.currentState) {
+    return state === GAME_STATES.REPLAY;
+  }
+
+  startReplay(returnState = null) {
+    if (returnState && VALID_STATES.has(returnState) && returnState !== GAME_STATES.REPLAY) {
+      this.returnStateFromReplay = returnState;
+    } else if (this.currentState !== GAME_STATES.REPLAY && VALID_STATES.has(this.currentState)) {
+      this.returnStateFromReplay = this.currentState;
+    } else {
+      this.returnStateFromReplay = GAME_STATES.MENU;
+    }
+    this.currentState = GAME_STATES.REPLAY;
+    return true;
+  }
+
+  exitReplay() {
+    if (this.currentState !== GAME_STATES.REPLAY) {
+      return false;
+    }
+    const target = VALID_STATES.has(this.returnStateFromReplay)
+      ? this.returnStateFromReplay
+      : GAME_STATES.MENU;
+    this.currentState = target;
+    return true;
   }
 
   /**

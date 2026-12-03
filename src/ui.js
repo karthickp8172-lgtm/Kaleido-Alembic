@@ -20,6 +20,8 @@ export class UIManager {
     this.elements = {
       mainMenu: document.getElementById('main-menu'),
       levelSelectModal: document.getElementById('level-select-modal'),
+      replayStatsModal: document.getElementById('replay-stats-modal'),
+      replayPanel: document.getElementById('replay-panel'),
       achievementsModal: document.getElementById('achievements-modal'),
       settingsModal: document.getElementById('settings-modal'),
       creditsModal: document.getElementById('credits-modal'),
@@ -44,8 +46,28 @@ export class UIManager {
 
       btnSelectLevel1: document.getElementById('btn-select-level1'),
       btnSelectLevel1Variation: document.getElementById('btn-select-level1-variation'),
+      btnStatsLevel1: document.getElementById('btn-stats-level1'),
       btnSelectLevel2: document.getElementById('btn-select-level2'),
       btnSelectLevel2Variation: document.getElementById('btn-select-level2-variation'),
+      btnStatsLevel2: document.getElementById('btn-stats-level2'),
+
+      btnRecordsClose: document.getElementById('btn-records-close'),
+      btnRecordsBack: document.getElementById('btn-records-back'),
+      btnRecordsLvl1: document.getElementById('btn-records-lvl1'),
+      btnRecordsLvl2: document.getElementById('btn-records-lvl2'),
+      recBestTime: document.getElementById('rec-best-time'),
+      recBestHeat: document.getElementById('rec-best-heat'),
+      recBestInvalid: document.getElementById('rec-best-invalid'),
+      recBestActions: document.getElementById('rec-best-actions'),
+      recordsReplaysList: document.getElementById('records-replays-list'),
+      recordsAttemptsList: document.getElementById('records-attempts-list'),
+
+      replayLevelTitle: document.getElementById('replay-level-title'),
+      btnReplayPlayPause: document.getElementById('btn-replay-play-pause'),
+      btnReplayRestart: document.getElementById('btn-replay-restart'),
+      btnReplayExit: document.getElementById('btn-replay-exit'),
+      replayTimeline: document.getElementById('replay-timeline'),
+      replayTimeLabel: document.getElementById('replay-time-label'),
       btnLevelSelectClose: document.getElementById('btn-level-select-close'),
       btnLevelSelectBack: document.getElementById('btn-level-select-back'),
       lvl1StatusBadge: document.getElementById('lvl1-status-badge'),
@@ -108,6 +130,7 @@ export class UIManager {
       btnDismissToast: document.getElementById('btn-dismiss-toast'),
 
       btnHudSelectNext: document.getElementById('btn-hud-select-next'),
+      btnHudGhost: document.getElementById('btn-hud-ghost'),
       btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
       btnHudRotateAxis: document.getElementById('btn-hud-rotate-axis'),
       btnHudPause: document.getElementById('btn-hud-pause'),
@@ -129,6 +152,7 @@ export class UIManager {
       btnSwitchTarget: document.getElementById('btn-switch-target'),
       btnCompleteContinue: document.getElementById('btn-complete-continue'),
       btnCompleteReplay: document.getElementById('btn-complete-replay'),
+      btnCompleteWatchReplay: document.getElementById('btn-complete-watch-replay'),
       btnCompleteNewPuzzle: document.getElementById('btn-complete-new-puzzle'),
       btnCompleteMenu: document.getElementById('btn-complete-menu'),
 
@@ -185,6 +209,11 @@ export class UIManager {
     this._isDualTarget = false;
     this._activeGalleryTab = 'achievements';
     this._activeSettingsTab = 'display';
+    this._activeRecordsLevelId = LEVEL_ONE_TUTORIAL.id;
+    this._lastRecordsLevelInput = null;
+    this._lastRecordsData = null;
+    this._lastRecordsSig = null;
+    this._lastCompletedReplayId = null;
     this._lastGallerySig = null;
     this._lastKeybindSig = null;
     this._listeningAction = null;
@@ -274,10 +303,41 @@ export class UIManager {
     this._bindButton(this.elements.btnSelectLevel1Variation, () =>
       this.callbacks.onPlayLevel1Variation?.()
     );
+    this._bindButton(this.elements.btnStatsLevel1, () =>
+      this.callbacks.onOpenRecords?.(LEVEL_ONE_TUTORIAL.id)
+    );
     this._bindButton(this.elements.btnSelectLevel2, () => this.callbacks.onPlayLevel2?.());
     this._bindButton(this.elements.btnSelectLevel2Variation, () =>
       this.callbacks.onPlayLevel2Variation?.()
     );
+    this._bindButton(this.elements.btnStatsLevel2, () =>
+      this.callbacks.onOpenRecords?.(LEVEL_TWO_DUAL_TARGET.id)
+    );
+
+    this._bindButton(this.elements.btnRecordsClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnRecordsBack, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnRecordsLvl1, () => {
+      this._activeRecordsLevelId = LEVEL_ONE_TUTORIAL.id;
+      this._lastRecordsSig = null;
+      if (this._lastRecordsData) {
+        this._syncRecordsUI({ ...this._lastRecordsData, activeLevelId: this._activeRecordsLevelId });
+      }
+    });
+    this._bindButton(this.elements.btnRecordsLvl2, () => {
+      this._activeRecordsLevelId = LEVEL_TWO_DUAL_TARGET.id;
+      this._lastRecordsSig = null;
+      if (this._lastRecordsData) {
+        this._syncRecordsUI({ ...this._lastRecordsData, activeLevelId: this._activeRecordsLevelId });
+      }
+    });
+
+    this._bindButton(this.elements.btnReplayPlayPause, () => this.callbacks.onReplayPlayPause?.());
+    this._bindButton(this.elements.btnReplayRestart, () => this.callbacks.onReplayRestart?.());
+    this._bindButton(this.elements.btnReplayExit, () => this.callbacks.onReplayExit?.());
+    this.elements.replayTimeline?.addEventListener('input', (e) => {
+      const ratio = Number(e.target.value) / 1000;
+      this.callbacks.onReplaySeek?.(ratio);
+    });
     this._bindButton(this.elements.btnLevelSelectClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnLevelSelectBack, () => this.callbacks.onCloseOverlay?.());
 
@@ -379,6 +439,7 @@ export class UIManager {
     this.elements.btnTabThemes?.addEventListener('keydown', handleTabKey);
 
     this._bindButton(this.elements.btnHudSelectNext, () => this.callbacks.onSelectNext?.(), true);
+    this._bindButton(this.elements.btnHudGhost, () => this.callbacks.onToggleGhost?.(), true);
     this._bindButton(this.elements.btnHudCycleCharge, () => this.callbacks.onCycleCharge?.(), true);
     this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.(), true);
     this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.(), true);
@@ -405,6 +466,9 @@ export class UIManager {
 
     this._bindButton(this.elements.btnCompleteContinue, () => this.callbacks.onContinueLevel?.());
     this._bindButton(this.elements.btnCompleteReplay, () => this.callbacks.onReset?.());
+    this._bindButton(this.elements.btnCompleteWatchReplay, () =>
+      this.callbacks.onWatchReplay?.(this._lastCompletedReplayId, null)
+    );
     this._bindButton(this.elements.btnCompleteNewPuzzle, () => this.callbacks.onNewPuzzle?.());
     this._bindButton(this.elements.btnCompleteMenu, () => this.callbacks.onReturnToMenu?.());
 
@@ -477,6 +541,7 @@ export class UIManager {
     for (const modalEl of [
       this.elements.helpModal,
       this.elements.levelSelectModal,
+      this.elements.replayStatsModal,
       this.elements.achievementsModal,
       this.elements.settingsModal,
       this.elements.creditsModal,
@@ -498,20 +563,22 @@ export class UIManager {
   syncState(state, underlyingState = GAME_STATES.MENU) {
     const isMenu = state === GAME_STATES.MENU;
     const isPlaying = state === GAME_STATES.LEVEL_1 || state === GAME_STATES.LEVEL_2;
+    const isReplay = state === GAME_STATES.REPLAY;
     const isPaused = state === GAME_STATES.PAUSED;
     const isGameOver = state === GAME_STATES.GAME_OVER;
     const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
     const isHelp = state === GAME_STATES.HELP;
     const isLevelSelect = state === GAME_STATES.LEVEL_SELECT;
+    const isRecords = state === GAME_STATES.RECORDS;
     const isAchievements = state === GAME_STATES.ACHIEVEMENTS;
     const isSettings = state === GAME_STATES.SETTINGS;
     const isCredits = state === GAME_STATES.CREDITS;
 
     const isModalFromMenu =
-      (isHelp || isLevelSelect || isAchievements || isSettings || isCredits) &&
+      (isHelp || isLevelSelect || isRecords || isAchievements || isSettings || isCredits) &&
       underlyingState === GAME_STATES.MENU;
     const isModalFromGame =
-      (isHelp || isAchievements || isSettings) &&
+      (isHelp || isAchievements || isSettings || isRecords) &&
       (underlyingState === GAME_STATES.LEVEL_1 ||
         underlyingState === GAME_STATES.LEVEL_2 ||
         underlyingState === GAME_STATES.PAUSED ||
@@ -523,6 +590,7 @@ export class UIManager {
 
     this.elements.mainMenu.classList.toggle('is-hidden', !showMenu);
     this.elements.gameHud.classList.toggle('is-hidden', !showHud);
+    this.elements.replayPanel?.classList.toggle('is-hidden', !isReplay);
     this.elements.gameHintBar?.classList.toggle('is-hidden', !(isPlaying && this._hasTutorial));
     this.elements.tutorialPanel.classList.toggle('is-hidden', !(isPlaying && this._hasTutorial));
     this.elements.dualTargetPanel.classList.toggle('is-hidden', !(isPlaying && this._isDualTarget));
@@ -531,6 +599,7 @@ export class UIManager {
     this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
     this.elements.levelSelectModal.classList.toggle('is-hidden', !isLevelSelect);
+    this.elements.replayStatsModal?.classList.toggle('is-hidden', !isRecords);
     this.elements.achievementsModal?.classList.toggle('is-hidden', !isAchievements);
     this.elements.settingsModal.classList.toggle('is-hidden', !isSettings);
     if (!isSettings) {
@@ -565,6 +634,10 @@ export class UIManager {
     variationInfo,
     achievementSummary,
     activeToast,
+    ghostInfo,
+    recordsPanelData,
+    replayInfo,
+    lastCompletedReplayId,
     heatA,
     heatB,
     targetAStatus,
@@ -718,6 +791,153 @@ export class UIManager {
       this._syncGalleryUI(achievementSummary);
     }
     this._syncToastUI(activeToast);
+
+    this._lastCompletedReplayId = lastCompletedReplayId ?? null;
+    if (this.elements.btnCompleteWatchReplay) {
+      this.elements.btnCompleteWatchReplay.classList.toggle('is-hidden', !this._lastCompletedReplayId);
+    }
+
+    if (this.elements.btnHudGhost && ghostInfo) {
+      this.elements.btnHudGhost.classList.toggle('is-hidden', !ghostInfo.available);
+      this.elements.btnHudGhost.textContent = ghostInfo.enabled
+        ? `Ghost: On (${ghostInfo.timeText ?? ''})`
+        : 'Ghost: Off';
+      this.elements.btnHudGhost.classList.toggle('btn-primary', Boolean(ghostInfo.enabled));
+      this.elements.btnHudGhost.classList.toggle('btn-ghost', !ghostInfo.enabled);
+    }
+
+    if (recordsPanelData) {
+      this._lastRecordsData = recordsPanelData;
+      this._syncRecordsUI(recordsPanelData);
+    }
+
+    if (replayInfo) {
+      this._syncReplayPlayerUI(replayInfo);
+    }
+  }
+
+  _syncReplayPlayerUI(info) {
+    if (this.elements.replayLevelTitle) {
+      this.elements.replayLevelTitle.textContent = `${info.levelTitle} · ${info.modeLabel}`;
+    }
+    if (this.elements.btnReplayPlayPause) {
+      this.elements.btnReplayPlayPause.textContent = info.isPlaying ? 'Pause' : 'Play';
+    }
+    if (this.elements.replayTimeline) {
+      this.elements.replayTimeline.value = String(Math.round((info.progressRatio ?? 0) * 1000));
+    }
+    if (this.elements.replayTimeLabel) {
+      this.elements.replayTimeLabel.textContent = `${info.currentTimeText} / ${info.durationText}`;
+    }
+  }
+
+  _syncRecordsUI(data) {
+    if (data.activeLevelId && data.activeLevelId !== this._lastRecordsLevelInput) {
+      this._lastRecordsLevelInput = data.activeLevelId;
+      this._activeRecordsLevelId = data.activeLevelId;
+      this._lastRecordsSig = null;
+    }
+    const levelId = this._activeRecordsLevelId;
+    const isLvl1 = levelId === LEVEL_ONE_TUTORIAL.id;
+
+    this.elements.btnRecordsLvl1?.classList.toggle('is-active', isLvl1);
+    this.elements.btnRecordsLvl2?.classList.toggle('is-active', !isLvl1);
+
+    const record = data.progress?.[levelId] ?? null;
+    const replays = data.replaysByLevel?.[levelId] ?? [];
+    const attempts = record?.recentAttempts ?? [];
+
+    const sig = JSON.stringify({
+      lvl: levelId,
+      r: record
+        ? [record.bestSeconds, record.bestHeatPercent, record.bestInvalidRailActions, record.bestActionCount, attempts.length]
+        : null,
+      rep: replays.map((r) => `${r.id}:${r.duration}`),
+    });
+    if (sig === this._lastRecordsSig) {
+      return;
+    }
+    this._lastRecordsSig = sig;
+
+    if (this.elements.recBestTime) {
+      this.elements.recBestTime.textContent = record?.bestTimeText ?? '—';
+    }
+    if (this.elements.recBestHeat) {
+      this.elements.recBestHeat.textContent = record?.bestHeatText ?? '—';
+    }
+    if (this.elements.recBestInvalid) {
+      this.elements.recBestInvalid.textContent =
+        record && Number.isFinite(record.bestInvalidRailActions)
+          ? String(record.bestInvalidRailActions)
+          : '—';
+    }
+    if (this.elements.recBestActions) {
+      this.elements.recBestActions.textContent =
+        record && Number.isFinite(record.bestActionCount) ? String(record.bestActionCount) : '—';
+    }
+
+    if (this.elements.recordsReplaysList) {
+      this.elements.recordsReplaysList.textContent = '';
+      if (replays.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'records-empty';
+        empty.textContent = 'No completed replays saved for this level yet.';
+        this.elements.recordsReplaysList.appendChild(empty);
+      } else {
+        for (const rep of replays) {
+          const row = document.createElement('div');
+          row.className = 'record-item-row';
+
+          const info = document.createElement('div');
+          const modeTxt = rep.isVariation ? `Seed ${rep.seed}` : 'Classic';
+          const meta = document.createElement('span');
+          meta.className = 'record-item-meta';
+          meta.textContent = `${rep.timeText} · ${rep.finalHeatPercent}% heat`;
+          info.appendChild(document.createTextNode(`${modeTxt} · `));
+          info.appendChild(meta);
+          info.appendChild(
+            document.createTextNode(` · ${rep.actionCount} actions · ${rep.invalidRailActions} rail errors`)
+          );
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-primary btn-sm';
+          btn.textContent = 'Watch Replay';
+          btn.addEventListener('click', () => {
+            this.callbacks.onButtonClick?.();
+            this.callbacks.onWatchReplay?.(rep.id, rep.levelId);
+          });
+
+          row.appendChild(info);
+          row.appendChild(btn);
+          this.elements.recordsReplaysList.appendChild(row);
+        }
+      }
+    }
+
+    if (this.elements.recordsAttemptsList) {
+      this.elements.recordsAttemptsList.textContent = '';
+      if (attempts.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'records-empty';
+        empty.textContent = 'Complete this level to log performance attempts.';
+        this.elements.recordsAttemptsList.appendChild(empty);
+      } else {
+        for (const att of attempts) {
+          const row = document.createElement('div');
+          row.className = 'record-item-row';
+          const modeTxt = att.isVariation ? `Seed ${att.seed}` : 'Classic';
+          const left = document.createElement('span');
+          left.textContent = `${modeTxt} · ${att.timeText} · Heat ${att.finalHeatPercent}%`;
+          const right = document.createElement('span');
+          right.className = 'record-item-meta';
+          right.textContent = `${att.actionCount} actions · ${att.invalidRailActions} rail errors`;
+          row.appendChild(left);
+          row.appendChild(right);
+          this.elements.recordsAttemptsList.appendChild(row);
+        }
+      }
+    }
   }
 
   _setGalleryTab(tab) {

@@ -6,6 +6,11 @@ import {
   DEFAULT_GLASS_THEME_ID,
   GLASS_THEME_MAP,
 } from './achievements.js';
+import {
+  MAX_RECENT_ATTEMPTS,
+  MAX_REPLAYS_PER_LEVEL,
+  validateReplayData,
+} from './replay.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
@@ -52,6 +57,10 @@ export function createDefaultSaveData() {
     schemaVersion: SAVE_SCHEMA_VERSION,
     completedLevels: [],
     records: {},
+    replays: {
+      [LEVEL_ONE_TUTORIAL.id]: [],
+      [LEVEL_TWO_DUAL_TARGET.id]: [],
+    },
     tutorial: {
       completed: false,
       skipped: false,
@@ -112,13 +121,88 @@ function sanitizeLevelRecord(levelId, rawRecord) {
         : `${bestHeatPercent}%`
       : null;
 
+  const bestInvalidRailActions =
+    typeof rawRecord.bestInvalidRailActions === 'number' &&
+    Number.isFinite(rawRecord.bestInvalidRailActions) &&
+    rawRecord.bestInvalidRailActions >= 0
+      ? Math.round(rawRecord.bestInvalidRailActions)
+      : null;
+
+  const bestActionCount =
+    typeof rawRecord.bestActionCount === 'number' &&
+    Number.isFinite(rawRecord.bestActionCount) &&
+    rawRecord.bestActionCount >= 1
+      ? Math.round(rawRecord.bestActionCount)
+      : null;
+
+  const recentAttempts = [];
+  if (Array.isArray(rawRecord.recentAttempts)) {
+    for (const entry of rawRecord.recentAttempts) {
+      if (recentAttempts.length >= MAX_RECENT_ATTEMPTS || !isPlainObject(entry)) {
+        break;
+      }
+      if (typeof entry.timeSeconds !== 'number' || !Number.isFinite(entry.timeSeconds) || entry.timeSeconds < 0) {
+        continue;
+      }
+      recentAttempts.push({
+        id: typeof entry.id === 'string' ? entry.id.slice(0, 64) : null,
+        replayId: typeof entry.replayId === 'string' ? entry.replayId.slice(0, 64) : null,
+        timeSeconds: Math.round(entry.timeSeconds * 1000) / 1000,
+        timeText:
+          typeof entry.timeText === 'string' && entry.timeText.length > 0
+            ? entry.timeText.slice(0, 24)
+            : formatDurationFallback(entry.timeSeconds),
+        finalHeatPercent:
+          typeof entry.finalHeatPercent === 'number' && Number.isFinite(entry.finalHeatPercent)
+            ? Math.max(0, Math.min(100, Math.round(entry.finalHeatPercent)))
+            : 0,
+        invalidRailActions:
+          typeof entry.invalidRailActions === 'number' && Number.isFinite(entry.invalidRailActions)
+            ? Math.max(0, Math.round(entry.invalidRailActions))
+            : 0,
+        actionCount:
+          typeof entry.actionCount === 'number' && Number.isFinite(entry.actionCount)
+            ? Math.max(0, Math.round(entry.actionCount))
+            : 0,
+        isVariation: Boolean(entry.isVariation),
+        seed: typeof entry.seed === 'string' ? entry.seed.slice(0, 32) : null,
+        completedAt: typeof entry.completedAt === 'string' ? entry.completedAt.slice(0, 40) : null,
+      });
+    }
+  }
+
   return {
     completed: true,
     bestSeconds,
     bestTimeText,
     bestHeatPercent,
     bestHeatText,
+    bestInvalidRailActions,
+    bestActionCount,
+    recentAttempts,
   };
+}
+
+function sanitizeReplaysMap(rawReplays) {
+  const map = {
+    [LEVEL_ONE_TUTORIAL.id]: [],
+    [LEVEL_TWO_DUAL_TARGET.id]: [],
+  };
+  if (!isPlainObject(rawReplays)) {
+    return map;
+  }
+  for (const levelId of KNOWN_LEVEL_IDS) {
+    const arr = rawReplays[levelId];
+    if (!Array.isArray(arr)) continue;
+    for (const candidate of arr) {
+      if (map[levelId].length >= MAX_REPLAYS_PER_LEVEL) break;
+      const valid = validateReplayData(candidate);
+      if (valid && valid.levelId === levelId) {
+        map[levelId].push(valid);
+      }
+    }
+  }
+  return map;
 }
 
 function sanitizeAchievements(raw) {
@@ -199,6 +283,7 @@ export function validateSaveData(rawData) {
     skipped: Boolean(isPlainObject(rawData.tutorial) && rawData.tutorial.skipped === true),
   };
   const achievements = sanitizeAchievements(rawData.achievements);
+  const replays = sanitizeReplaysMap(rawData.replays);
 
   const records = {};
   const completedLevels = [];
@@ -225,6 +310,7 @@ export function validateSaveData(rawData) {
       schemaVersion: SAVE_SCHEMA_VERSION,
       completedLevels,
       records,
+      replays,
       tutorial,
       achievements,
       settings,
@@ -267,6 +353,7 @@ export class SaveManager {
       schemaVersion: data.schemaVersion,
       completedLevels: data.completedLevels,
       records: data.records,
+      replays: data.replays,
       tutorial: data.tutorial,
       achievements: data.achievements,
       settings: data.settings,
@@ -278,7 +365,24 @@ export class SaveManager {
       schemaVersion: this._data.schemaVersion,
       completedLevels: [...this._data.completedLevels],
       records: Object.fromEntries(
-        Object.entries(this._data.records).map(([id, rec]) => [id, { ...rec }])
+        Object.entries(this._data.records).map(([id, rec]) => [
+          id,
+          {
+            ...rec,
+            recentAttempts: Array.isArray(rec.recentAttempts)
+              ? rec.recentAttempts.map((a) => ({ ...a }))
+              : [],
+          },
+        ])
+      ),
+      replays: Object.fromEntries(
+        KNOWN_LEVEL_IDS.map((id) => [
+          id,
+          (this._data.replays[id] ?? []).map((rep) => ({
+            ...rep,
+            events: rep.events.map((e) => ({ ...e })),
+          })),
+        ])
       ),
       tutorial: { ...this._data.tutorial },
       achievements: {
@@ -438,8 +542,93 @@ export class SaveManager {
 
   getProgressRecords() {
     return Object.fromEntries(
-      Object.entries(this._data.records).map(([id, rec]) => [id, { ...rec }])
+      Object.entries(this._data.records).map(([id, rec]) => [
+        id,
+        {
+          ...rec,
+          recentAttempts: Array.isArray(rec.recentAttempts)
+            ? rec.recentAttempts.map((a) => ({ ...a }))
+            : [],
+        },
+      ])
     );
+  }
+
+  getReplays(levelId) {
+    if (!KNOWN_LEVEL_SET.has(levelId)) {
+      return [];
+    }
+    return (this._data.replays[levelId] ?? []).map((rep) => ({
+      ...rep,
+      events: rep.events.map((e) => ({ ...e })),
+    }));
+  }
+
+  getReplayById(replayId) {
+    if (typeof replayId !== 'string') return null;
+    for (const levelId of KNOWN_LEVEL_IDS) {
+      const found = (this._data.replays[levelId] ?? []).find((r) => r.id === replayId);
+      if (found) {
+        return {
+          ...found,
+          events: found.events.map((e) => ({ ...e })),
+        };
+      }
+    }
+    return null;
+  }
+
+  getBestReplayForLevel(levelId, preferSeed = null) {
+    const list = this.getReplays(levelId);
+    if (list.length === 0) return null;
+    if (preferSeed) {
+      const exactSeed = list.find((r) => r.seed === preferSeed);
+      if (exactSeed) return exactSeed;
+    } else {
+      const classicRun = list.find((r) => !r.isVariation);
+      if (classicRun) return classicRun;
+    }
+    return [...list].sort((a, b) => a.duration - b.duration)[0];
+  }
+
+  /**
+   * Validates and stores a replay cleanly while enforcing MAX_REPLAYS_PER_LEVEL.
+   * Retains the fastest run plus the most recent runs cleanly.
+   * @param {object} rawReplay
+   * @returns {boolean}
+   */
+  saveReplay(rawReplay) {
+    const valid = validateReplayData(rawReplay);
+    if (!valid) {
+      return false;
+    }
+    const bucket = [...(this._data.replays[valid.levelId] ?? [])];
+    const withoutDup = bucket.filter((r) => r.id !== valid.id);
+    withoutDup.unshift(valid);
+
+    if (withoutDup.length > MAX_REPLAYS_PER_LEVEL) {
+      // Preserve the fastest overall replay alongside newest attempts
+      let fastestIdx = 0;
+      for (let i = 1; i < withoutDup.length; i += 1) {
+        if (withoutDup[i].duration < withoutDup[fastestIdx].duration) {
+          fastestIdx = i;
+        }
+      }
+      const kept = [withoutDup[0]];
+      if (fastestIdx !== 0 && MAX_REPLAYS_PER_LEVEL > 1) {
+        kept.push(withoutDup[fastestIdx]);
+      }
+      for (let i = 1; i < withoutDup.length && kept.length < MAX_REPLAYS_PER_LEVEL; i += 1) {
+        if (i !== fastestIdx) {
+          kept.push(withoutDup[i]);
+        }
+      }
+      this._data.replays[valid.levelId] = kept;
+    } else {
+      this._data.replays[valid.levelId] = withoutDup;
+    }
+
+    return this.save();
   }
 
   getCompletedLevels() {
@@ -531,6 +720,11 @@ export class SaveManager {
     timeText,
     finalHeatPercent,
     finalHeatText,
+    invalidRailActions = null,
+    actionCount = null,
+    isVariation = false,
+    seed = null,
+    replayId = null,
   }) {
     if (!KNOWN_LEVEL_SET.has(levelId)) {
       return { saved: false, isNewBestTime: false, isNewBestHeat: false, record: null };
@@ -553,6 +747,16 @@ export class SaveManager {
         ? Math.round(finalHeatPercent)
         : null;
 
+    const validInvalidCount =
+      typeof invalidRailActions === 'number' && Number.isFinite(invalidRailActions) && invalidRailActions >= 0
+        ? Math.round(invalidRailActions)
+        : null;
+
+    const validActionCount =
+      typeof actionCount === 'number' && Number.isFinite(actionCount) && actionCount >= 1
+        ? Math.round(actionCount)
+        : null;
+
     const prev = this._data.records[levelId] ?? null;
 
     const isNewBestTime =
@@ -561,6 +765,36 @@ export class SaveManager {
     const isNewBestHeat =
       validHeat !== null &&
       (!prev || !Number.isFinite(prev.bestHeatPercent) || validHeat < prev.bestHeatPercent);
+
+    const isNewBestInvalid =
+      validInvalidCount !== null &&
+      (!prev ||
+        !Number.isFinite(prev.bestInvalidRailActions) ||
+        validInvalidCount < prev.bestInvalidRailActions);
+
+    const isNewBestActions =
+      validActionCount !== null &&
+      (!prev ||
+        !Number.isFinite(prev.bestActionCount) ||
+        validActionCount < prev.bestActionCount);
+
+    const attemptEntry = {
+      id: `att-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`,
+      replayId: typeof replayId === 'string' ? replayId : null,
+      timeSeconds: roundedSeconds,
+      timeText: formattedTime,
+      finalHeatPercent: validHeat ?? 0,
+      invalidRailActions: validInvalidCount ?? 0,
+      actionCount: validActionCount ?? 0,
+      isVariation: Boolean(isVariation),
+      seed: isVariation && typeof seed === 'string' ? seed : null,
+      completedAt: new Date().toISOString(),
+    };
+
+    const nextAttempts = [
+      attemptEntry,
+      ...(Array.isArray(prev?.recentAttempts) ? prev.recentAttempts : []),
+    ].slice(0, MAX_RECENT_ATTEMPTS);
 
     const nextRecord = {
       completed: true,
@@ -572,6 +806,11 @@ export class SaveManager {
             ? finalHeatText.trim()
             : `${validHeat}%`)
         : (prev?.bestHeatText ?? null),
+      bestInvalidRailActions: isNewBestInvalid
+        ? validInvalidCount
+        : (prev?.bestInvalidRailActions ?? null),
+      bestActionCount: isNewBestActions ? validActionCount : (prev?.bestActionCount ?? null),
+      recentAttempts: nextAttempts,
     };
 
     this._data.records[levelId] = nextRecord;

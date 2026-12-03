@@ -16,8 +16,8 @@
   --accent-gold-dim: rgba(255, 209, 102, 0.35);
 
   --text-primary: #f4f7ff;
-  --text-secondary: #b4c0e0;
-  --text-muted: #7b88b0;
+  --text-secondary: #c2cde8;
+  --text-muted: #99a7d1;
 
   --border-subtle: rgba(138, 164, 255, 0.22);
   --border-gold: rgba(255, 209, 102, 0.45);
@@ -114,6 +114,12 @@ body {
   justify-content: center;
   padding: clamp(12px, 3vw, 32px);
   z-index: 20;
+  animation: overlayFadeIn 0.18s ease-out;
+}
+
+@keyframes overlayFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .main-menu {
@@ -253,7 +259,9 @@ body {
 }
 
 .btn:focus-visible,
-.btn-icon:focus-visible {
+.btn-icon:focus-visible,
+.setting-slider:focus-visible,
+.setting-checkbox:focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: 2px;
 }

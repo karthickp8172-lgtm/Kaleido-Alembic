@@ -853,9 +853,11 @@ export class Renderer {
     ctx.fill();
     ctx.restore();
 
-    // Shard Roman numeral label
+    // Shard Roman numeral label with high-contrast dark halo
     ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(5, 7, 17, 0.95)';
+    ctx.shadowBlur = 6;
     ctx.fillStyle = isAligned ? PALETTE.gold : '#f4f7ff';
     ctx.fillText(shard.label, 0, radius + 16);
 
@@ -1076,9 +1078,11 @@ export class Renderer {
       ctx.fillStyle = node.isConflicting ? '#ffe3ea' : meta.color;
       ctx.fillText(meta.symbol, 0, 1);
 
-      // Node identifier + symbol badge underneath
+      // Node identifier + symbol badge underneath with dark contrast halo
       ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
       ctx.textBaseline = 'alphabetic';
+      ctx.shadowColor = 'rgba(5, 7, 17, 0.95)';
+      ctx.shadowBlur = 6;
       ctx.fillStyle = node.isConflicting ? RAIL_CONFIG.conflictAccent : '#e5ecff';
       ctx.fillText(`${node.label} ${meta.symbol}`, 0, node.radius + 15);
 

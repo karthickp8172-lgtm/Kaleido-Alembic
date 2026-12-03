@@ -107,6 +107,10 @@ export class SymmetryShard {
     this.y += (this.targetY - this.y) * factor;
 
     const distToTarget = Math.hypot(this.targetX - this.x, this.targetY - this.y);
+    if (distToTarget <= 0.15) {
+      this.x = this.targetX;
+      this.y = this.targetY;
+    }
     const frameDisplacement = Math.hypot(this.x - this.prevX, this.y - this.prevY);
     this.isMoving = this.isDragging || distToTarget > 0.75 || frameDisplacement > 0.25;
 

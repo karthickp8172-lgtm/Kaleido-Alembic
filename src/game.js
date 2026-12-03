@@ -33,6 +33,10 @@ import {
   ReplayPlayer,
   ReplayRecorder,
 } from './replay.js';
+import {
+  buildDailyChallengeSpec,
+  getLocalDateKey,
+} from './dailyChallenge.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -127,6 +131,8 @@ export class Game {
     this.ghostEnabled = false;
     this._ghostExplicitlyRequested = false;
     this.activeRecordsLevelId = LEVEL_ONE_TUTORIAL.id;
+    this.isDailyChallengeRun = false;
+    this.activeDailySpec = null;
     this._achievementToastQueue = [];
     this._activeAchievementToast = null;
     this._achievementToastTimer = 0;
@@ -243,18 +249,35 @@ export class Game {
   }
 
   _loadLevel(levelId, options = {}) {
-    const useClassic =
-      options.classic === true || (!options.seed && this.activeVariationSeed === null);
-    const targetSeed = options.seed ?? this.activeVariationSeed;
+    const isImplicitRestart =
+      options.classic === undefined &&
+      options.seed === undefined &&
+      options.dailySpec === undefined;
 
-    this.level = useClassic
-      ? generatePuzzleVariation(levelId, { classic: true })
-      : generatePuzzleVariation(levelId, { seed: targetSeed });
+    if (options.dailySpec) {
+      this.isDailyChallengeRun = true;
+      this.activeDailySpec = options.dailySpec;
+      this.level = buildDailyChallengeSpec(options.dailySpec.dateKey).puzzleDefinition;
+      this.activeVariationSeed = this.level.variation?.seed ?? options.dailySpec.seed;
+    } else if (isImplicitRestart && this.isDailyChallengeRun && this.activeDailySpec) {
+      this.level = buildDailyChallengeSpec(this.activeDailySpec.dateKey).puzzleDefinition;
+      this.activeVariationSeed = this.level.variation?.seed ?? this.activeDailySpec.seed;
+    } else {
+      this.isDailyChallengeRun = false;
+      this.activeDailySpec = null;
+      const useClassic =
+        options.classic === true || (!options.seed && this.activeVariationSeed === null);
+      const targetSeed = options.seed ?? this.activeVariationSeed;
+
+      this.level = useClassic
+        ? generatePuzzleVariation(levelId, { classic: true })
+        : generatePuzzleVariation(levelId, { seed: targetSeed });
+      this.activeVariationSeed = this.level.variation?.isVariation
+        ? this.level.variation.seed
+        : null;
+    }
 
     this.currentLevelId = this.level.id;
-    this.activeVariationSeed = this.level.variation?.isVariation
-      ? this.level.variation.seed
-      : null;
 
     this.targets = this.level.targets.map((targetCfg) => ({
       id: targetCfg.id,
@@ -349,8 +372,8 @@ export class Game {
     this._invalidRailActionCount = 0;
     this._ghostExplicitlyRequested = false;
     this._setupGhostForCurrentLevel();
-    if (this.level.hasTutorial && this.level.variation?.isVariation) {
-      // Variation mode switches Level 1 panel directly to dynamic checklist without overwriting saved tutorial skip status
+    if (this.level.hasTutorial && (this.level.variation?.isVariation || this.isDailyChallengeRun)) {
+      // Variation/Daily mode switches Level 1 panel directly to dynamic checklist without overwriting saved tutorial skip status
       this.tutorial.skip();
     }
     this.validator.invalidate();
@@ -360,7 +383,12 @@ export class Game {
     this._peakRunHeatPercent = 0;
     this._contextNote = null;
     this._contextNoteTimer = 0;
-    if (this.level.variation?.isFallback) {
+    if (this.isDailyChallengeRun && this.activeDailySpec) {
+      this._setContextNote(
+        `Daily Alchemy Challenge (${this.activeDailySpec.dateKey}) · Seed ${this.activeDailySpec.seed}`,
+        2.8
+      );
+    } else if (this.level.variation?.isFallback) {
       this._setContextNote('Variation fallback active — restored verified Classic layout.', 3.0);
     } else if (this.level.variation?.isVariation) {
       this._setContextNote(`Variation active · Seed ${this.level.variation.seed}`, 2.4);
@@ -455,6 +483,29 @@ export class Game {
 
   openLevelSelect() {
     this._openModalScreen(GAME_STATES.LEVEL_SELECT);
+  }
+
+  openDailyChallenge() {
+    this._openModalScreen(GAME_STATES.DAILY);
+  }
+
+  getDailyChallengePreview(dateInput = new Date()) {
+    const spec = buildDailyChallengeSpec(dateInput);
+    return {
+      dateKey: spec.dateKey,
+      displayDate: spec.displayDate,
+      seed: spec.seed,
+      baseLevelId: spec.baseLevelId,
+      title: spec.title,
+      difficultyLabel: spec.difficultyLabel,
+      objectiveText: spec.objectiveText,
+      isDualTarget: spec.isDualTarget,
+    };
+  }
+
+  startDailyChallenge(dateInput = new Date()) {
+    const dailySpec = buildDailyChallengeSpec(dateInput);
+    this.enterGame(dailySpec.baseLevelId, { dailySpec });
   }
 
   openLevelRecords(levelId = this.currentLevelId) {
@@ -948,49 +999,63 @@ export class Game {
         Math.max(1, this.targets.length)
     );
 
-    const replay = this.replayRecorder.buildReplay({
-      duration: this.levelElapsedTime,
-      timeText,
-      finalHeatPercent,
-      invalidRailActions: this._invalidRailActionCount,
-    });
-    if (replay) {
-      this.saveManager.saveReplay(replay);
-      this._lastCompletedReplayId = replay.id;
-    } else {
+    if (this.isDailyChallengeRun && this.activeDailySpec) {
+      // Daily Challenge completions stay cleanly separated from Classic level records & campaign replays
       this._lastCompletedReplayId = null;
-    }
+      this.saveManager.recordDailyCompletion({
+        dateKey: this.activeDailySpec.dateKey,
+        baseLevelId: this.currentLevelId,
+        seed: this.activeDailySpec.seed,
+        timeSeconds: this.levelElapsedTime,
+        timeText,
+        finalHeatPercent,
+        finalHeatText,
+      });
+    } else {
+      const replay = this.replayRecorder.buildReplay({
+        duration: this.levelElapsedTime,
+        timeText,
+        finalHeatPercent,
+        invalidRailActions: this._invalidRailActionCount,
+      });
+      if (replay) {
+        this.saveManager.saveReplay(replay);
+        this._lastCompletedReplayId = replay.id;
+      } else {
+        this._lastCompletedReplayId = null;
+      }
 
-    this.saveManager.recordLevelCompletion({
-      levelId: this.currentLevelId,
-      timeSeconds: this.levelElapsedTime,
-      timeText,
-      finalHeatPercent,
-      finalHeatText,
-      invalidRailActions: this._invalidRailActionCount,
-      actionCount: this.replayRecorder.actionCount,
-      isVariation: Boolean(this.level.variation?.isVariation),
-      seed: this.activeVariationSeed,
-      replayId: replay?.id ?? null,
-    });
-    if (this.level.hasTutorial && !this.tutorial.isSkipped) {
-      this.saveManager.recordTutorialStatus({ completed: true });
-    }
-    this.progress = this.saveManager.getProgressRecords();
-    this.tutorialStatus = this.saveManager.getTutorialStatus();
+      this.saveManager.recordLevelCompletion({
+        levelId: this.currentLevelId,
+        timeSeconds: this.levelElapsedTime,
+        timeText,
+        finalHeatPercent,
+        finalHeatText,
+        invalidRailActions: this._invalidRailActionCount,
+        actionCount: this.replayRecorder.actionCount,
+        isVariation: Boolean(this.level.variation?.isVariation),
+        seed: this.activeVariationSeed,
+        replayId: replay?.id ?? null,
+      });
+      if (this.level.hasTutorial && !this.tutorial.isSkipped) {
+        this.saveManager.recordTutorialStatus({ completed: true });
+      }
+      this.progress = this.saveManager.getProgressRecords();
+      this.tutorialStatus = this.saveManager.getTutorialStatus();
 
-    const { newlyUnlocked } = this.achievements.recordLevelCompletion({
-      levelId: this.currentLevelId,
-      isVariation: Boolean(this.level.variation?.isVariation),
-      seed: this.activeVariationSeed,
-      finalHeatPercent,
-      peakRunHeatPercent: this._peakRunHeatPercent,
-      hadPlayerRailConflict: this._hadPlayerRailConflict,
-      alignmentPercent: avgAlignment,
-      didOverheat: false,
-    });
-    if (newlyUnlocked.length > 0) {
-      this._enqueueAchievementToasts(newlyUnlocked);
+      const { newlyUnlocked } = this.achievements.recordLevelCompletion({
+        levelId: this.currentLevelId,
+        isVariation: Boolean(this.level.variation?.isVariation),
+        seed: this.activeVariationSeed,
+        finalHeatPercent,
+        peakRunHeatPercent: this._peakRunHeatPercent,
+        hadPlayerRailConflict: this._hadPlayerRailConflict,
+        alignmentPercent: avgAlignment,
+        didOverheat: false,
+      });
+      if (newlyUnlocked.length > 0) {
+        this._enqueueAchievementToasts(newlyUnlocked);
+      }
     }
 
     this.sound.playLevelComplete();
@@ -1107,6 +1172,11 @@ export class Game {
           }
         : null,
       lastCompletedReplayId: this._lastCompletedReplayId,
+      isDailyRun: this.isDailyChallengeRun,
+      dailyView: {
+        spec: this.getDailyChallengePreview(getLocalDateKey()),
+        progress: this.saveManager.getDailySummary(getLocalDateKey()),
+      },
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',
         percent: targetA.heat.getHeatPercent(),
@@ -1154,6 +1224,7 @@ export class Game {
       overheatMessage: `${this.overheatedFlaskLabel ?? targetA.alembic.label} reached 100% heat (120°C) due to unresolved rail conflicts or repeated misalignments. Retry to reset thermal equilibrium.`,
       completionStats: {
         isLevel2: this.currentLevelId === LEVEL_TWO_DUAL_TARGET.id,
+        isDailyRun: this.isDailyChallengeRun,
         levelTitle: this.level.title,
         timeText: this._formatDuration(this.levelElapsedTime),
         heatText: heatDisplay,

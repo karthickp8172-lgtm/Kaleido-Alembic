@@ -115,6 +115,7 @@ Kaleido Alembic/
     ├── achievements.js     # Centralized achievement catalog, progress tracking & glass themes
     ├── accessibility.js    # Key remapping, layout presets, conflict prevention & visual scaling
     ├── replay.js           # Deterministic replay recorder, playback engine, and ghost runs
+    ├── dailyChallenge.js   # Local-date deterministic Daily Challenge & consecutive streak engine
     ├── game.js             # Single-RAF engine loop, delta-time updates, persistence, VFX queues
     ├── renderer.js         # HiDPI Canvas 2D rendering, rose windows, shimmer, pulses, mandala
     ├── input.js            # Pointer mapping, scroll-locked game keys, text-input focus guards
@@ -137,7 +138,8 @@ Kaleido Alembic/
     ├── variationGenerator.test.js # Automated 100-seed procedural variation & fallback suite
     ├── achievements.test.js # Automated achievement unlock, reward & theme persistence suite
     ├── accessibility.test.js # Automated keybinding, conflict prevention & a11y suite
-    └── replay.test.js      # Automated replay recording, playback, seeking, ghost & limits suite
+    ├── replay.test.js      # Automated replay recording, playback, seeking, ghost & limits suite
+    └── dailyChallenge.test.js # Automated Daily Challenge determinism, rollover, streak & replay suite
 ```
 
 ---

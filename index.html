@@ -192,6 +192,10 @@
               <span class="btn-ornament" aria-hidden="true">✦</span>
               <span>Play</span>
             </button>
+            <button id="btn-daily-challenge" type="button" class="btn btn-gold btn-md">
+              <span class="btn-ornament" aria-hidden="true">☼</span>
+              <span>Daily Challenge <span id="menu-daily-badge" class="menu-count-pill">Ready</span></span>
+            </button>
             <button id="btn-level-select" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">❖</span>
               <span>Level Selection</span>
@@ -208,7 +212,7 @@
               <span class="btn-ornament" aria-hidden="true">⚙</span>
               <span>Settings</span>
             </button>
-            <button id="btn-credits" type="button" class="btn btn-secondary btn-md menu-btn-full">
+            <button id="btn-credits" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">✧</span>
               <span>Credits</span>
             </button>
@@ -759,6 +763,71 @@
             class="setting-slider replay-slider"
           />
           <span id="replay-time-label" class="replay-timecode">00:00.0 / 00:00.0</span>
+        </div>
+      </section>
+
+      <!-- Daily Alchemy Challenge Modal -->
+      <section
+        id="daily-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="daily-title"
+      >
+        <div class="modal-card daily-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Solar-Lunar Observatory</p>
+              <h2 id="daily-title" class="modal-title">Daily Alchemy Challenge</h2>
+            </div>
+            <button id="btn-daily-close" type="button" class="btn-icon" aria-label="Close daily challenge">
+              ✕
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <article class="level-card daily-hero-card">
+              <div class="level-card-top">
+                <span id="daily-date-label" class="difficulty-badge">Today</span>
+                <span id="daily-difficulty-badge" class="difficulty-badge is-adept">Difficulty</span>
+                <span id="daily-status-badge" class="completion-badge">Not Completed</span>
+              </div>
+
+              <h3 id="daily-challenge-title" class="level-card-title">Daily Distillation</h3>
+              <p id="daily-seed-label" class="daily-seed-code">Seed: DAILY-0000-00-00</p>
+              <p id="daily-objective-text" class="level-card-desc">
+                Purify today's deterministic alchemical lattice while managing rails and flask heat.
+              </p>
+
+              <div class="records-best-grid daily-stats-grid">
+                <div class="stat-box">
+                  <span class="stat-label">Current Streak</span>
+                  <span id="daily-streak-value" class="stat-value">0 Days</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Longest Streak</span>
+                  <span id="daily-longest-streak" class="stat-value">0 Days</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Today's Best</span>
+                  <span id="daily-today-record" class="stat-value">—</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">All-Time Best Daily</span>
+                  <span id="daily-best-record" class="stat-value">—</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="modal-footer settings-footer-split">
+            <button id="btn-daily-back" type="button" class="btn btn-secondary">
+              Back
+            </button>
+            <button id="btn-daily-start" type="button" class="btn btn-primary btn-lg">
+              Start Daily Challenge
+            </button>
+          </div>
         </div>
       </section>
 

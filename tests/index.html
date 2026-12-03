@@ -93,6 +93,7 @@
       import { runAchievementSuite } from './achievements.test.js';
       import { runAccessibilitySuite } from './accessibility.test.js';
       import { runReplaySuite } from './replay.test.js';
+      import { runDailySuite } from './dailyChallenge.test.js';
 
       const summaryEl = document.getElementById('testSummary');
       const listEl = document.getElementById('testList');
@@ -102,12 +103,13 @@
       const achReport = runAchievementSuite();
       const a11yReport = runAccessibilitySuite();
       const repReport = runReplaySuite();
+      const dailyReport = runDailySuite();
 
-      const total = valReport.total + saveReport.total + varReport.total + achReport.total + a11yReport.total + repReport.total;
-      const passed = valReport.passed + saveReport.passed + varReport.passed + achReport.passed + a11yReport.passed + repReport.passed;
-      const failed = valReport.failed + saveReport.failed + varReport.failed + achReport.failed + a11yReport.failed + repReport.failed;
+      const total = valReport.total + saveReport.total + varReport.total + achReport.total + a11yReport.total + repReport.total + dailyReport.total;
+      const passed = valReport.passed + saveReport.passed + varReport.passed + achReport.passed + a11yReport.passed + repReport.passed + dailyReport.passed;
+      const failed = valReport.failed + saveReport.failed + varReport.failed + achReport.failed + a11yReport.failed + repReport.failed + dailyReport.failed;
 
-      summaryEl.textContent = `${passed}/${total} tests passed (Val: ${valReport.passed}/${valReport.total} · Save: ${saveReport.passed}/${saveReport.total} · Var [${varReport.seedsTested} seeds]: ${varReport.passed}/${varReport.total} · Ach: ${achReport.passed}/${achReport.total} · A11y: ${a11yReport.passed}/${a11yReport.total} · Replay: ${repReport.passed}/${repReport.total}) · ${failed} failed`;
+      summaryEl.textContent = `${passed}/${total} tests passed (Val: ${valReport.passed}/${valReport.total} · Save: ${saveReport.passed}/${saveReport.total} · Var [${varReport.seedsTested} seeds]: ${varReport.passed}/${varReport.total} · Ach: ${achReport.passed}/${achReport.total} · A11y: ${a11yReport.passed}/${a11yReport.total} · Replay: ${repReport.passed}/${repReport.total} · Daily: ${dailyReport.passed}/${dailyReport.total}) · ${failed} failed`;
       summaryEl.classList.add(failed === 0 ? 'pass' : 'fail');
 
       for (const [suiteLabel, report] of [
@@ -117,6 +119,7 @@
         ['Achievements', achReport],
         ['Accessibility', a11yReport],
         ['Replays', repReport],
+        ['Daily Challenge', dailyReport],
       ]) {
         for (const item of report.results) {
           const li = document.createElement('li');

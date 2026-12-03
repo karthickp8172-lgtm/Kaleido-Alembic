@@ -19,6 +19,7 @@ export class UIManager {
 
     this.elements = {
       mainMenu: document.getElementById('main-menu'),
+      dailyModal: document.getElementById('daily-modal'),
       levelSelectModal: document.getElementById('level-select-modal'),
       replayStatsModal: document.getElementById('replay-stats-modal'),
       replayPanel: document.getElementById('replay-panel'),
@@ -37,6 +38,8 @@ export class UIManager {
       errorMessage: document.getElementById('error-message'),
 
       btnPlay: document.getElementById('btn-play'),
+      btnDailyChallenge: document.getElementById('btn-daily-challenge'),
+      menuDailyBadge: document.getElementById('menu-daily-badge'),
       btnLevelSelect: document.getElementById('btn-level-select'),
       btnAchievements: document.getElementById('btn-achievements'),
       menuAchievementCount: document.getElementById('menu-achievement-count'),
@@ -61,6 +64,20 @@ export class UIManager {
       recBestActions: document.getElementById('rec-best-actions'),
       recordsReplaysList: document.getElementById('records-replays-list'),
       recordsAttemptsList: document.getElementById('records-attempts-list'),
+
+      btnDailyClose: document.getElementById('btn-daily-close'),
+      btnDailyBack: document.getElementById('btn-daily-back'),
+      btnDailyStart: document.getElementById('btn-daily-start'),
+      dailyDateLabel: document.getElementById('daily-date-label'),
+      dailyDifficultyBadge: document.getElementById('daily-difficulty-badge'),
+      dailyStatusBadge: document.getElementById('daily-status-badge'),
+      dailyChallengeTitle: document.getElementById('daily-challenge-title'),
+      dailySeedLabel: document.getElementById('daily-seed-label'),
+      dailyObjectiveText: document.getElementById('daily-objective-text'),
+      dailyStreakValue: document.getElementById('daily-streak-value'),
+      dailyLongestStreak: document.getElementById('daily-longest-streak'),
+      dailyTodayRecord: document.getElementById('daily-today-record'),
+      dailyBestRecord: document.getElementById('daily-best-record'),
 
       replayLevelTitle: document.getElementById('replay-level-title'),
       btnReplayPlayPause: document.getElementById('btn-replay-play-pause'),
@@ -293,6 +310,10 @@ export class UIManager {
 
   _bindEvents() {
     this._bindButton(this.elements.btnPlay, () => this.callbacks.onPlay?.());
+    this._bindButton(this.elements.btnDailyChallenge, () => this.callbacks.onOpenDaily?.());
+    this._bindButton(this.elements.btnDailyClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnDailyBack, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnDailyStart, () => this.callbacks.onStartDaily?.());
     this._bindButton(this.elements.btnLevelSelect, () => this.callbacks.onOpenLevelSelect?.());
     this._bindButton(this.elements.btnAchievements, () => this.callbacks.onOpenAchievements?.());
     this._bindButton(this.elements.btnHelp, () => this.callbacks.onOpenHelp?.());
@@ -540,6 +561,7 @@ export class UIManager {
     // Backdrop click closes overlay modals cleanly
     for (const modalEl of [
       this.elements.helpModal,
+      this.elements.dailyModal,
       this.elements.levelSelectModal,
       this.elements.replayStatsModal,
       this.elements.achievementsModal,
@@ -568,6 +590,7 @@ export class UIManager {
     const isGameOver = state === GAME_STATES.GAME_OVER;
     const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
     const isHelp = state === GAME_STATES.HELP;
+    const isDaily = state === GAME_STATES.DAILY;
     const isLevelSelect = state === GAME_STATES.LEVEL_SELECT;
     const isRecords = state === GAME_STATES.RECORDS;
     const isAchievements = state === GAME_STATES.ACHIEVEMENTS;
@@ -575,10 +598,10 @@ export class UIManager {
     const isCredits = state === GAME_STATES.CREDITS;
 
     const isModalFromMenu =
-      (isHelp || isLevelSelect || isRecords || isAchievements || isSettings || isCredits) &&
+      (isHelp || isDaily || isLevelSelect || isRecords || isAchievements || isSettings || isCredits) &&
       underlyingState === GAME_STATES.MENU;
     const isModalFromGame =
-      (isHelp || isAchievements || isSettings || isRecords) &&
+      (isHelp || isDaily || isAchievements || isSettings || isRecords) &&
       (underlyingState === GAME_STATES.LEVEL_1 ||
         underlyingState === GAME_STATES.LEVEL_2 ||
         underlyingState === GAME_STATES.PAUSED ||
@@ -598,6 +621,7 @@ export class UIManager {
     this.elements.overheatModal.classList.toggle('is-hidden', !isGameOver);
     this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
+    this.elements.dailyModal?.classList.toggle('is-hidden', !isDaily);
     this.elements.levelSelectModal.classList.toggle('is-hidden', !isLevelSelect);
     this.elements.replayStatsModal?.classList.toggle('is-hidden', !isRecords);
     this.elements.achievementsModal?.classList.toggle('is-hidden', !isAchievements);
@@ -638,6 +662,8 @@ export class UIManager {
     recordsPanelData,
     replayInfo,
     lastCompletedReplayId,
+    isDailyRun,
+    dailyView,
     heatA,
     heatB,
     targetAStatus,
@@ -732,31 +758,45 @@ export class UIManager {
 
     if (completionStats) {
       const isLevel2 = Boolean(completionStats.isLevel2);
+      const isDaily = Boolean(completionStats.isDailyRun);
       if (this.elements.completeTitle) {
-        this.elements.completeTitle.textContent = isLevel2 ? 'Level 2 Complete' : 'Level 1 Complete';
+        this.elements.completeTitle.textContent = isDaily
+          ? 'Daily Challenge Complete'
+          : isLevel2
+            ? 'Level 2 Complete'
+            : 'Level 1 Complete';
       }
       if (this.elements.completeLevelName) {
         this.elements.completeLevelName.textContent = completionStats.levelTitle ?? levelTitle ?? '';
       }
       if (this.elements.completeEyebrow) {
-        this.elements.completeEyebrow.textContent = isLevel2
-          ? 'Dual Elixirs Purified'
-          : 'Pure Elixir Isolated';
+        this.elements.completeEyebrow.textContent = isDaily
+          ? 'Daily Equilibrium Distilled'
+          : isLevel2
+            ? 'Dual Elixirs Purified'
+            : 'Pure Elixir Isolated';
       }
       if (this.elements.completeSubtitle) {
-        this.elements.completeSubtitle.textContent = isLevel2
-          ? 'Both Target A and Target B crucibles are harmonized, split rail lanes are balanced, and twin elixirs are purified.'
-          : 'The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.';
+        this.elements.completeSubtitle.textContent = isDaily
+          ? 'Today’s daily synthesis succeeded! Replaying today keeps the same seed and records only strictly better times or heat.'
+          : isLevel2
+            ? 'Both Target A and Target B crucibles are harmonized, split rail lanes are balanced, and twin elixirs are purified.'
+            : 'The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.';
       }
       if (this.elements.btnCompleteContinue) {
-        this.elements.btnCompleteContinue.classList.toggle('is-hidden', isLevel2);
+        this.elements.btnCompleteContinue.classList.toggle('is-hidden', isLevel2 || isDaily);
+      }
+      if (this.elements.btnCompleteNewPuzzle) {
+        this.elements.btnCompleteNewPuzzle.classList.toggle('is-hidden', isDaily);
       }
       if (this.elements.btnCompleteReplay) {
-        this.elements.btnCompleteReplay.textContent = variationInfo?.isVariation
-          ? 'Replay Seed'
-          : isLevel2
-            ? 'Replay Level 2'
-            : 'Replay';
+        this.elements.btnCompleteReplay.textContent = isDaily
+          ? 'Replay Today'
+          : variationInfo?.isVariation
+            ? 'Replay Seed'
+            : isLevel2
+              ? 'Replay Level 2'
+              : 'Replay';
       }
       if (this.elements.completeTime) {
         this.elements.completeTime.textContent = completionStats.timeText;
@@ -765,6 +805,10 @@ export class UIManager {
         this.elements.completeHeat.textContent = completionStats.heatText;
       }
     }
+
+    this.elements.btnHudNewPuzzle?.classList.toggle('is-hidden', Boolean(isDailyRun));
+    this.elements.btnPauseNewPuzzle?.classList.toggle('is-hidden', Boolean(isDailyRun));
+    this.elements.btnOverheatNewPuzzle?.classList.toggle('is-hidden', Boolean(isDailyRun));
 
     this.elements.btnHudCycleCharge?.classList.toggle('is-hidden', !hasSelectedNode);
 
@@ -813,6 +857,65 @@ export class UIManager {
 
     if (replayInfo) {
       this._syncReplayPlayerUI(replayInfo);
+    }
+
+    if (dailyView) {
+      this._syncDailyChallengeUI(dailyView);
+    }
+  }
+
+  _syncDailyChallengeUI({ spec, progress }) {
+    if (!spec || !progress) return;
+    if (this.elements.menuDailyBadge) {
+      this.elements.menuDailyBadge.textContent = progress.completedToday
+        ? `✓ ${progress.currentStreak}d`
+        : 'Ready';
+    }
+    if (this.elements.dailyDateLabel) {
+      this.elements.dailyDateLabel.textContent = spec.displayDate;
+    }
+    if (this.elements.dailyDifficultyBadge) {
+      this.elements.dailyDifficultyBadge.textContent = spec.difficultyLabel;
+    }
+    if (this.elements.dailyChallengeTitle) {
+      this.elements.dailyChallengeTitle.textContent = spec.title;
+    }
+    if (this.elements.dailySeedLabel) {
+      this.elements.dailySeedLabel.textContent = `Seed: ${spec.seed}`;
+    }
+    if (this.elements.dailyObjectiveText) {
+      this.elements.dailyObjectiveText.textContent = spec.objectiveText;
+    }
+    if (this.elements.dailyStatusBadge) {
+      this.elements.dailyStatusBadge.textContent = progress.completedToday
+        ? 'Completed Today ✓'
+        : 'Not Completed';
+      this.elements.dailyStatusBadge.classList.toggle('is-completed', Boolean(progress.completedToday));
+    }
+    if (this.elements.dailyStreakValue) {
+      const s = progress.currentStreak ?? 0;
+      this.elements.dailyStreakValue.textContent = `${s} ${s === 1 ? 'Day' : 'Days'}`;
+    }
+    if (this.elements.dailyLongestStreak) {
+      const ls = progress.longestStreak ?? 0;
+      this.elements.dailyLongestStreak.textContent = `${ls} ${ls === 1 ? 'Day' : 'Days'}`;
+    }
+    if (this.elements.dailyTodayRecord) {
+      const rec = progress.todayRecord;
+      this.elements.dailyTodayRecord.textContent = rec
+        ? `${rec.bestTimeText} · ${rec.bestHeatPercent}%`
+        : '—';
+    }
+    if (this.elements.dailyBestRecord) {
+      const bd = progress.bestDaily;
+      this.elements.dailyBestRecord.textContent = bd?.bestTimeText
+        ? `${bd.bestTimeText} · ${bd.bestHeatPercent ?? 0}%`
+        : '—';
+    }
+    if (this.elements.btnDailyStart) {
+      this.elements.btnDailyStart.textContent = progress.completedToday
+        ? "Replay Today's Challenge"
+        : 'Start Daily Challenge';
     }
   }
 

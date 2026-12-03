@@ -11,6 +11,11 @@ import {
   MAX_REPLAYS_PER_LEVEL,
   validateReplayData,
 } from './replay.js';
+import {
+  computeDailyStreaks,
+  getLocalDateKey,
+  normalizeDateKey,
+} from './dailyChallenge.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
@@ -71,6 +76,18 @@ export function createDefaultSaveData() {
       completedClassicLevels: [],
       completedVariationSeeds: [],
       selectedThemeId: DEFAULT_GLASS_THEME_ID,
+    },
+    dailyChallenge: {
+      completedDates: [],
+      recordsByDate: {},
+      bestDaily: {
+        bestSeconds: null,
+        bestTimeText: null,
+        bestHeatPercent: null,
+        bestHeatText: null,
+      },
+      longestStreak: 0,
+      lastCompletedDate: null,
     },
     settings: sanitizeFullSettings(DEFAULT_SETTINGS),
     updatedAt: null,
@@ -260,6 +277,121 @@ function sanitizeAchievements(raw) {
   };
 }
 
+function sanitizeDailyChallenge(raw) {
+  const def = createDefaultSaveData().dailyChallenge;
+  if (!isPlainObject(raw)) {
+    return def;
+  }
+
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const completedSet = new Set();
+  if (Array.isArray(raw.completedDates)) {
+    for (const d of raw.completedDates) {
+      if (typeof d === 'string' && datePattern.test(d.trim())) {
+        completedSet.add(normalizeDateKey(d));
+      }
+    }
+  }
+  const completedDates = Array.from(completedSet).sort().slice(-120);
+
+  const recordsByDate = {};
+  if (isPlainObject(raw.recordsByDate)) {
+    const keys = Object.keys(raw.recordsByDate)
+      .filter((k) => datePattern.test(k))
+      .sort()
+      .slice(-30);
+
+    for (const dateKey of keys) {
+      const rec = raw.recordsByDate[dateKey];
+      if (
+        !isPlainObject(rec) ||
+        rec.completed !== true ||
+        typeof rec.bestSeconds !== 'number' ||
+        !Number.isFinite(rec.bestSeconds) ||
+        rec.bestSeconds < 0
+      ) {
+        continue;
+      }
+      const heatPct =
+        typeof rec.bestHeatPercent === 'number' &&
+        Number.isFinite(rec.bestHeatPercent) &&
+        rec.bestHeatPercent >= 0 &&
+        rec.bestHeatPercent <= 100
+          ? Math.round(rec.bestHeatPercent)
+          : 0;
+      recordsByDate[dateKey] = {
+        dateKey,
+        seed: typeof rec.seed === 'string' ? rec.seed.slice(0, 32) : `DAILY-${dateKey}`,
+        baseLevelId: KNOWN_LEVEL_SET.has(rec.baseLevelId) ? rec.baseLevelId : LEVEL_ONE_TUTORIAL.id,
+        completed: true,
+        attempts:
+          typeof rec.attempts === 'number' && Number.isFinite(rec.attempts) && rec.attempts >= 1
+            ? Math.round(rec.attempts)
+            : 1,
+        bestSeconds: Math.round(rec.bestSeconds * 1000) / 1000,
+        bestTimeText:
+          typeof rec.bestTimeText === 'string' && rec.bestTimeText.length > 0
+            ? rec.bestTimeText.slice(0, 24)
+            : formatDurationFallback(rec.bestSeconds),
+        bestHeatPercent: heatPct,
+        bestHeatText:
+          typeof rec.bestHeatText === 'string' && rec.bestHeatText.length > 0
+            ? rec.bestHeatText.slice(0, 32)
+            : `${heatPct}%`,
+      };
+    }
+  }
+
+  let bestSeconds = null;
+  let bestTimeText = null;
+  let bestHeatPercent = null;
+  let bestHeatText = null;
+  if (isPlainObject(raw.bestDaily)) {
+    if (
+      typeof raw.bestDaily.bestSeconds === 'number' &&
+      Number.isFinite(raw.bestDaily.bestSeconds) &&
+      raw.bestDaily.bestSeconds >= 0
+    ) {
+      bestSeconds = Math.round(raw.bestDaily.bestSeconds * 1000) / 1000;
+      bestTimeText =
+        typeof raw.bestDaily.bestTimeText === 'string' && raw.bestDaily.bestTimeText.length > 0
+          ? raw.bestDaily.bestTimeText.slice(0, 24)
+          : formatDurationFallback(bestSeconds);
+    }
+    if (
+      typeof raw.bestDaily.bestHeatPercent === 'number' &&
+      Number.isFinite(raw.bestDaily.bestHeatPercent) &&
+      raw.bestDaily.bestHeatPercent >= 0 &&
+      raw.bestDaily.bestHeatPercent <= 100
+    ) {
+      bestHeatPercent = Math.round(raw.bestDaily.bestHeatPercent);
+      bestHeatText =
+        typeof raw.bestDaily.bestHeatText === 'string' && raw.bestDaily.bestHeatText.length > 0
+          ? raw.bestDaily.bestHeatText.slice(0, 32)
+          : `${bestHeatPercent}%`;
+    }
+  }
+
+  const streakStats = computeDailyStreaks(completedDates, getLocalDateKey());
+  const rawLongest =
+    typeof raw.longestStreak === 'number' && Number.isFinite(raw.longestStreak) && raw.longestStreak >= 0
+      ? Math.round(raw.longestStreak)
+      : 0;
+
+  return {
+    completedDates,
+    recordsByDate,
+    bestDaily: {
+      bestSeconds,
+      bestTimeText,
+      bestHeatPercent,
+      bestHeatText,
+    },
+    longestStreak: Math.max(rawLongest, streakStats.longestStreak),
+    lastCompletedDate: completedDates.length > 0 ? completedDates[completedDates.length - 1] : null,
+  };
+}
+
 /**
  * Validates and normalizes a loaded save payload.
  * Rejects corrupted payloads or mismatched schema versions safely.
@@ -284,6 +416,7 @@ export function validateSaveData(rawData) {
   };
   const achievements = sanitizeAchievements(rawData.achievements);
   const replays = sanitizeReplaysMap(rawData.replays);
+  const dailyChallenge = sanitizeDailyChallenge(rawData.dailyChallenge);
 
   const records = {};
   const completedLevels = [];
@@ -313,6 +446,7 @@ export function validateSaveData(rawData) {
       replays,
       tutorial,
       achievements,
+      dailyChallenge,
       settings,
       updatedAt,
     },
@@ -356,6 +490,7 @@ export class SaveManager {
       replays: data.replays,
       tutorial: data.tutorial,
       achievements: data.achievements,
+      dailyChallenge: data.dailyChallenge,
       settings: data.settings,
     });
   }
@@ -391,6 +526,15 @@ export class SaveManager {
         completedClassicLevels: [...this._data.achievements.completedClassicLevels],
         completedVariationSeeds: [...this._data.achievements.completedVariationSeeds],
         selectedThemeId: this._data.achievements.selectedThemeId,
+      },
+      dailyChallenge: {
+        completedDates: [...this._data.dailyChallenge.completedDates],
+        recordsByDate: Object.fromEntries(
+          Object.entries(this._data.dailyChallenge.recordsByDate).map(([k, v]) => [k, { ...v }])
+        ),
+        bestDaily: { ...this._data.dailyChallenge.bestDaily },
+        longestStreak: this._data.dailyChallenge.longestStreak,
+        lastCompletedDate: this._data.dailyChallenge.lastCompletedDate,
       },
       settings: {
         ...this._data.settings,
@@ -633,6 +777,122 @@ export class SaveManager {
 
   getCompletedLevels() {
     return [...this._data.completedLevels];
+  }
+
+  getDailySummary(todayKey = getLocalDateKey()) {
+    const normalizedToday = normalizeDateKey(todayKey);
+    const dc = this._data.dailyChallenge;
+    const streaks = computeDailyStreaks(dc.completedDates, normalizedToday);
+    const todayRecord = dc.recordsByDate[normalizedToday]
+      ? { ...dc.recordsByDate[normalizedToday] }
+      : null;
+
+    return {
+      todayKey: normalizedToday,
+      completedToday: streaks.completedToday,
+      currentStreak: streaks.currentStreak,
+      longestStreak: Math.max(dc.longestStreak, streaks.longestStreak),
+      totalCompletedDays: dc.completedDates.length,
+      todayRecord,
+      bestDaily: { ...dc.bestDaily },
+    };
+  }
+
+  /**
+   * Records a verified Daily Challenge completion completely separate from Classic level records.
+   * Replaying the same day never duplicates day/streak counts and only updates bests when strictly better.
+   * @param {object} payload
+   * @returns {{ saved: boolean, isFirstToday: boolean, isNewBestDailyTime: boolean, isNewBestDailyHeat: boolean, summary: object }}
+   */
+  recordDailyCompletion({
+    dateKey = getLocalDateKey(),
+    baseLevelId = LEVEL_ONE_TUTORIAL.id,
+    seed,
+    timeSeconds,
+    timeText,
+    finalHeatPercent = 0,
+    finalHeatText,
+  }) {
+    const normalizedDate = normalizeDateKey(dateKey);
+    if (typeof timeSeconds !== 'number' || !Number.isFinite(timeSeconds) || timeSeconds < 0) {
+      return {
+        saved: false,
+        isFirstToday: false,
+        isNewBestDailyTime: false,
+        isNewBestDailyHeat: false,
+        summary: this.getDailySummary(normalizedDate),
+      };
+    }
+
+    const roundedSeconds = Math.round(timeSeconds * 1000) / 1000;
+    const formattedTime =
+      typeof timeText === 'string' && timeText.trim().length > 0
+        ? timeText.trim()
+        : formatDurationFallback(roundedSeconds);
+    const heatPct = Math.max(0, Math.min(100, Math.round(finalHeatPercent)));
+    const formattedHeat =
+      typeof finalHeatText === 'string' && finalHeatText.trim().length > 0
+        ? finalHeatText.trim()
+        : `${heatPct}%`;
+
+    const dc = this._data.dailyChallenge;
+    const isFirstToday = !dc.completedDates.includes(normalizedDate);
+    if (isFirstToday) {
+      dc.completedDates = [...dc.completedDates, normalizedDate].sort().slice(-120);
+    }
+    dc.lastCompletedDate = dc.completedDates[dc.completedDates.length - 1] ?? normalizedDate;
+
+    const prevToday = dc.recordsByDate[normalizedDate] ?? null;
+    const betterTodayTime =
+      !prevToday || roundedSeconds < prevToday.bestSeconds;
+    const betterTodayHeat =
+      !prevToday || heatPct < prevToday.bestHeatPercent;
+
+    dc.recordsByDate[normalizedDate] = {
+      dateKey: normalizedDate,
+      seed: typeof seed === 'string' ? seed : `DAILY-${normalizedDate}`,
+      baseLevelId: KNOWN_LEVEL_SET.has(baseLevelId) ? baseLevelId : LEVEL_ONE_TUTORIAL.id,
+      completed: true,
+      attempts: (prevToday?.attempts ?? 0) + 1,
+      bestSeconds: betterTodayTime ? roundedSeconds : prevToday.bestSeconds,
+      bestTimeText: betterTodayTime ? formattedTime : prevToday.bestTimeText,
+      bestHeatPercent: betterTodayHeat ? heatPct : prevToday.bestHeatPercent,
+      bestHeatText: betterTodayHeat ? formattedHeat : prevToday.bestHeatText,
+    };
+
+    // Prune recordsByDate to latest 30 dates cleanly
+    const sortedRecKeys = Object.keys(dc.recordsByDate).sort();
+    if (sortedRecKeys.length > 30) {
+      for (const oldKey of sortedRecKeys.slice(0, sortedRecKeys.length - 30)) {
+        delete dc.recordsByDate[oldKey];
+      }
+    }
+
+    const isNewBestDailyTime =
+      dc.bestDaily.bestSeconds === null || roundedSeconds < dc.bestDaily.bestSeconds;
+    const isNewBestDailyHeat =
+      dc.bestDaily.bestHeatPercent === null || heatPct < dc.bestDaily.bestHeatPercent;
+
+    if (isNewBestDailyTime) {
+      dc.bestDaily.bestSeconds = roundedSeconds;
+      dc.bestDaily.bestTimeText = formattedTime;
+    }
+    if (isNewBestDailyHeat) {
+      dc.bestDaily.bestHeatPercent = heatPct;
+      dc.bestDaily.bestHeatText = formattedHeat;
+    }
+
+    const streaks = computeDailyStreaks(dc.completedDates, normalizedDate);
+    dc.longestStreak = Math.max(dc.longestStreak, streaks.longestStreak);
+
+    const saved = this.save();
+    return {
+      saved,
+      isFirstToday,
+      isNewBestDailyTime,
+      isNewBestDailyHeat,
+      summary: this.getDailySummary(normalizedDate),
+    };
   }
 
   getTutorialStatus() {

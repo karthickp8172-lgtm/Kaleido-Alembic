@@ -1760,6 +1760,22 @@ body.is-high-contrast .telemetry-heat.is-overheated .heat-meter-fill {
   );
 }
 
+.daily-card {
+  width: min(640px, 94%);
+}
+
+.daily-seed-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--accent-cyan);
+}
+
+.daily-stats-grid {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+
 /* Replay Playback Bar & Records Modal */
 .replay-panel {
   position: absolute;

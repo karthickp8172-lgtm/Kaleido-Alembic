@@ -14,6 +14,7 @@ export const TIMING = Object.freeze({
 export const GAME_STATES = Object.freeze({
   MENU: 'menu',
   LEVEL_SELECT: 'level_select',
+  DAILY: 'daily',
   RECORDS: 'records',
   REPLAY: 'replay',
   ACHIEVEMENTS: 'achievements',

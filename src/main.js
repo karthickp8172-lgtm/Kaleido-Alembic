@@ -23,6 +23,8 @@ function bootstrap() {
     ui = new UIManager({
       onButtonClick: () => game?.sound.playButtonClick(),
       onPlay: () => game?.playFromMenu(),
+      onOpenDaily: () => game?.openDailyChallenge(),
+      onStartDaily: () => game?.startDailyChallenge(),
       onPlayLevel1: () => game?.enterGame(LEVEL_ONE_TUTORIAL.id, { classic: true }),
       onPlayLevel2: () => game?.enterGame(LEVEL_TWO_DUAL_TARGET.id, { classic: true }),
       onPlayLevel1Variation: () => game?.startNewVariation(LEVEL_ONE_TUTORIAL.id),

@@ -174,6 +174,9 @@ export class HeatSystem {
 
     const railsValid = context.railsValid ?? true;
     const isHarmonized = context.isHarmonized ?? false;
+    const maxHeatCap = Number.isFinite(context.maxHeatCap)
+      ? clamp(context.maxHeatCap, this.minTemperature, this.maxTemperature)
+      : this.maxTemperature;
 
     // Tick down per-event cooldowns
     for (const [key, remaining] of this._cooldowns.entries()) {
@@ -193,7 +196,7 @@ export class HeatSystem {
         this.targetTemperature = clamp(
           this.targetTemperature + this.config.impulses.unresolvedRailPulse,
           this.minTemperature,
-          this.maxTemperature
+          maxHeatCap
         );
       }
     } else {
@@ -207,6 +210,8 @@ export class HeatSystem {
         this.targetTemperature - coolRate * dt
       );
     }
+
+    this.targetTemperature = Math.min(this.targetTemperature, maxHeatCap);
 
     // Smoothly slew displayed temperature toward targetTemperature
     const diff = this.targetTemperature - this.temperature;

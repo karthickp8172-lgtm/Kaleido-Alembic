@@ -23,6 +23,8 @@ function bootstrap() {
       onPlay: () => game?.enterGame(),
       onReset: () => game?.enterGame(),
       onCycleCharge: () => game?.cycleSelectedNodeCharge(),
+      onSkipTutorial: () => game?.skipTutorial(),
+      onContinueLevel: () => game?.continueToNextLevel(),
       onOpenHelp: () => game?.openHelp(),
       onCloseHelp: () => game?.closeHelp(),
       onReturnToMenu: () => game?.returnToMenu(),

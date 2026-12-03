@@ -16,6 +16,8 @@ export const GAME_STATES = Object.freeze({
   PLAYING: 'playing',
   HELP: 'help',
   OVERHEATED: 'overheated',
+  LEVEL_COMPLETE: 'level_complete',
+  LEVEL2_PLACEHOLDER: 'level2_placeholder',
 });
 
 export const PALETTE = Object.freeze({

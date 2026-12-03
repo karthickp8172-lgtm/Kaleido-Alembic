@@ -86,9 +86,40 @@
         <span id="hud-context-text" class="context-text"></span>
       </div>
 
+      <!-- Level 1 Objective & Guided Tutorial Panel -->
+      <aside id="tutorial-panel" class="tutorial-panel is-hidden" aria-live="polite">
+        <div class="tutorial-header">
+          <div class="tutorial-step-meta">
+            <span id="tutorial-step-badge" class="tutorial-step-badge">Step 1 / 6</span>
+            <h2 id="tutorial-step-title" class="tutorial-step-title">Select a Symmetry Shard</h2>
+          </div>
+          <button id="btn-skip-tutorial" type="button" class="btn btn-ghost btn-xs">
+            Skip Tutorial
+          </button>
+        </div>
+
+        <div id="tutorial-progress-pips" class="tutorial-progress-pips" aria-hidden="true">
+          <span class="progress-pip is-active"></span>
+          <span class="progress-pip"></span>
+          <span class="progress-pip"></span>
+          <span class="progress-pip"></span>
+          <span class="progress-pip"></span>
+          <span class="progress-pip"></span>
+        </div>
+
+        <p id="tutorial-step-instruction" class="tutorial-instruction"></p>
+
+        <div class="tutorial-checklist">
+          <span id="chk-shards" class="chk-pill">0/4 Shards</span>
+          <span id="chk-axis" class="chk-pill">Axis 150°</span>
+          <span id="chk-rails" class="chk-pill">Rail Conflict !</span>
+          <span id="chk-heat" class="chk-pill is-done">Heat 0% ✓</span>
+        </div>
+      </aside>
+
       <!-- In-Game Bottom Hint Bar -->
       <footer id="game-hint-bar" class="game-hint-bar is-hidden">
-        <span>Click/drag shards &amp; nodes · Click node again or <kbd>C</kbd> to cycle charge (+/−/○) · <kbd>R</kbd> rotate axis · <kbd>Esc</kbd> menu</span>
+        <span>Drag shards · <kbd>R</kbd> rotate axis · <kbd>C</kbd> cycle charge · <kbd>Esc</kbd> menu</span>
       </footer>
 
       <!-- Main Menu Overlay -->
@@ -116,7 +147,7 @@
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 04 · Flask Heat &amp; HUD</span>
+            <span class="version-badge">Phase 05 · Level 1 Guided Tutorial</span>
           </div>
         </div>
       </main>
@@ -222,6 +253,68 @@
               Restart Chamber
             </button>
             <button id="btn-overheat-menu" type="button" class="btn btn-secondary btn-lg">
+              Main Menu
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level 1 Complete Modal -->
+      <section
+        id="level-complete-modal"
+        class="overlay-screen level-complete-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="complete-title"
+      >
+        <div class="modal-card complete-card">
+          <p class="modal-eyebrow complete-eyebrow">Pure Elixir Isolated</p>
+          <h2 id="complete-title" class="modal-title complete-title">Level 1 Complete</h2>
+          <p class="complete-subtitle">
+            The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.
+          </p>
+
+          <div class="complete-stats">
+            <div class="stat-box">
+              <span class="stat-label">Completion Time</span>
+              <span id="complete-time" class="stat-value">00:00.0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Final Flask Heat</span>
+              <span id="complete-heat" class="stat-value">0% · 20°C</span>
+            </div>
+          </div>
+
+          <div class="overheat-actions">
+            <button id="btn-complete-continue" type="button" class="btn btn-primary btn-lg">
+              Continue
+            </button>
+            <button id="btn-complete-replay" type="button" class="btn btn-secondary btn-lg">
+              Replay
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level 2 Placeholder Modal -->
+      <section
+        id="level2-placeholder-modal"
+        class="overlay-screen level2-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="level2-title"
+      >
+        <div class="modal-card complete-card">
+          <p class="modal-eyebrow">Next Chamber</p>
+          <h2 id="level2-title" class="modal-title">Level 2 · Coming Soon</h2>
+          <p class="complete-subtitle">
+            Chamber 02 will introduce multi-ring symmetry lattices and higher thermal flux in future development phases.
+          </p>
+          <div class="overheat-actions">
+            <button id="btn-level2-replay" type="button" class="btn btn-primary btn-lg">
+              Replay Level 1
+            </button>
+            <button id="btn-level2-menu" type="button" class="btn btn-secondary btn-lg">
               Main Menu
             </button>
           </div>

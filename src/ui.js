@@ -1,8 +1,8 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
 
 /**
- * Manages DOM screens, buttons, Phase 04 HUD telemetry, contextual warnings,
- * Overheated failure modal, and error fallback views.
+ * Manages DOM screens, buttons, Phase 04 HUD telemetry, Phase 05 tutorial panel,
+ * Level Complete / Level 2 placeholder modals, and error fallback views.
  */
 export class UIManager {
   /**
@@ -10,6 +10,8 @@ export class UIManager {
    * @param {() => void} callbacks.onPlay
    * @param {() => void} [callbacks.onReset]
    * @param {() => void} [callbacks.onCycleCharge]
+   * @param {() => void} [callbacks.onSkipTutorial]
+   * @param {() => void} [callbacks.onContinueLevel]
    * @param {() => void} callbacks.onOpenHelp
    * @param {() => void} callbacks.onCloseHelp
    * @param {() => void} callbacks.onReturnToMenu
@@ -21,8 +23,11 @@ export class UIManager {
       mainMenu: document.getElementById('main-menu'),
       helpModal: document.getElementById('help-modal'),
       overheatModal: document.getElementById('overheat-modal'),
+      levelCompleteModal: document.getElementById('level-complete-modal'),
+      level2PlaceholderModal: document.getElementById('level2-placeholder-modal'),
       gameHud: document.getElementById('game-hud'),
       gameHintBar: document.getElementById('game-hint-bar'),
+      tutorialPanel: document.getElementById('tutorial-panel'),
       errorFallback: document.getElementById('error-fallback'),
       errorMessage: document.getElementById('error-message'),
 
@@ -36,6 +41,11 @@ export class UIManager {
       btnHelpCloseIcon: document.getElementById('btn-help-close-icon'),
       btnOverheatRestart: document.getElementById('btn-overheat-restart'),
       btnOverheatMenu: document.getElementById('btn-overheat-menu'),
+      btnSkipTutorial: document.getElementById('btn-skip-tutorial'),
+      btnCompleteContinue: document.getElementById('btn-complete-continue'),
+      btnCompleteReplay: document.getElementById('btn-complete-replay'),
+      btnLevel2Replay: document.getElementById('btn-level2-replay'),
+      btnLevel2Menu: document.getElementById('btn-level2-menu'),
 
       hudSelectionStatus: document.getElementById('hud-selection-status'),
       hudAlignmentPercent: document.getElementById('hud-alignment-percent'),
@@ -51,6 +61,18 @@ export class UIManager {
       hudContextBanner: document.getElementById('hud-context-banner'),
       hudContextBadge: document.getElementById('hud-context-badge'),
       hudContextText: document.getElementById('hud-context-text'),
+
+      tutorialStepBadge: document.getElementById('tutorial-step-badge'),
+      tutorialStepTitle: document.getElementById('tutorial-step-title'),
+      tutorialStepInstruction: document.getElementById('tutorial-step-instruction'),
+      tutorialProgressPips: document.getElementById('tutorial-progress-pips'),
+      chkShards: document.getElementById('chk-shards'),
+      chkAxis: document.getElementById('chk-axis'),
+      chkRails: document.getElementById('chk-rails'),
+      chkHeat: document.getElementById('chk-heat'),
+
+      completeTime: document.getElementById('complete-time'),
+      completeHeat: document.getElementById('complete-heat'),
     };
 
     this._validateElements();
@@ -62,7 +84,10 @@ export class UIManager {
       'mainMenu',
       'helpModal',
       'overheatModal',
+      'levelCompleteModal',
+      'level2PlaceholderModal',
       'gameHud',
+      'tutorialPanel',
       'btnPlay',
       'btnHelp',
       'btnHudCycleCharge',
@@ -73,6 +98,11 @@ export class UIManager {
       'btnHelpCloseIcon',
       'btnOverheatRestart',
       'btnOverheatMenu',
+      'btnSkipTutorial',
+      'btnCompleteContinue',
+      'btnCompleteReplay',
+      'btnLevel2Replay',
+      'btnLevel2Menu',
     ];
 
     for (const key of requiredKeys) {
@@ -107,6 +137,10 @@ export class UIManager {
       this.callbacks.onReturnToMenu?.();
     });
 
+    this.elements.btnSkipTutorial.addEventListener('click', () => {
+      this.callbacks.onSkipTutorial?.();
+    });
+
     this.elements.btnHelpBack.addEventListener('click', () => {
       this.callbacks.onCloseHelp?.();
     });
@@ -123,7 +157,22 @@ export class UIManager {
       this.callbacks.onReturnToMenu?.();
     });
 
-    // Clicking backdrop outside the help modal card closes Help cleanly.
+    this.elements.btnCompleteContinue.addEventListener('click', () => {
+      this.callbacks.onContinueLevel?.();
+    });
+
+    this.elements.btnCompleteReplay.addEventListener('click', () => {
+      this.callbacks.onReset?.();
+    });
+
+    this.elements.btnLevel2Replay.addEventListener('click', () => {
+      this.callbacks.onReset?.();
+    });
+
+    this.elements.btnLevel2Menu.addEventListener('click', () => {
+      this.callbacks.onReturnToMenu?.();
+    });
+
     this.elements.helpModal.addEventListener('click', (event) => {
       if (event.target === this.elements.helpModal) {
         this.callbacks.onCloseHelp?.();
@@ -140,24 +189,33 @@ export class UIManager {
     const isMenu = state === GAME_STATES.MENU;
     const isPlaying = state === GAME_STATES.PLAYING;
     const isOverheated = state === GAME_STATES.OVERHEATED;
+    const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
+    const isLevel2Placeholder = state === GAME_STATES.LEVEL2_PLACEHOLDER;
     const isHelp = state === GAME_STATES.HELP;
 
     const showMenu = isMenu || (isHelp && underlyingState === GAME_STATES.MENU);
     const showHud =
       isPlaying ||
       isOverheated ||
-      (isHelp && (underlyingState === GAME_STATES.PLAYING || underlyingState === GAME_STATES.OVERHEATED));
+      isLevelComplete ||
+      (isHelp &&
+        (underlyingState === GAME_STATES.PLAYING ||
+          underlyingState === GAME_STATES.OVERHEATED ||
+          underlyingState === GAME_STATES.LEVEL_COMPLETE));
 
     this.elements.mainMenu.classList.toggle('is-hidden', !showMenu);
     this.elements.gameHud.classList.toggle('is-hidden', !showHud);
     this.elements.gameHintBar?.classList.toggle('is-hidden', !isPlaying);
+    this.elements.tutorialPanel.classList.toggle('is-hidden', !isPlaying);
     this.elements.overheatModal.classList.toggle('is-hidden', !isOverheated);
+    this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
+    this.elements.level2PlaceholderModal.classList.toggle('is-hidden', !isLevel2Placeholder);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
   }
 
   /**
-   * Updates in-game HUD telemetry, heat meter, and contextual status messages safely.
+   * Updates HUD telemetry, tutorial panel, and completion stats safely.
    * @param {object} telemetry
    */
   updateHud({
@@ -174,6 +232,8 @@ export class UIManager {
     heatLabel,
     contextMessage,
     levelTitle,
+    tutorial,
+    completionStats,
   }) {
     if (this.elements.hudSelectionStatus) {
       this.elements.hudSelectionStatus.textContent = selectionLabel ?? 'None';
@@ -195,12 +255,71 @@ export class UIManager {
 
     this._updateHeatMeter({ heatPercent, heatCelsius, heatState, heatLabel });
     this._updateContextBanner({ railsValid, heatState, contextMessage });
+    if (tutorial) {
+      this._updateTutorialPanel(tutorial);
+    }
+    if (completionStats) {
+      if (this.elements.completeTime) {
+        this.elements.completeTime.textContent = completionStats.timeText;
+      }
+      if (this.elements.completeHeat) {
+        this.elements.completeHeat.textContent = completionStats.heatText;
+      }
+    }
 
     this.elements.btnHudCycleCharge?.classList.toggle('is-hidden', !hasSelectedNode);
 
     if (this.elements.hudPhaseLabel && levelTitle) {
       this.elements.hudPhaseLabel.textContent = levelTitle;
     }
+  }
+
+  _updateTutorialPanel(tutorial) {
+    if (this.elements.tutorialStepBadge) {
+      this.elements.tutorialStepBadge.textContent = tutorial.isSkipped
+        ? 'Guided Tutorial Skipped'
+        : `Step ${tutorial.stepNumber} / ${tutorial.totalSteps}`;
+    }
+
+    if (this.elements.tutorialStepTitle) {
+      this.elements.tutorialStepTitle.textContent = tutorial.stepTitle;
+    }
+
+    if (this.elements.tutorialStepInstruction) {
+      this.elements.tutorialStepInstruction.textContent = tutorial.stepInstruction;
+    }
+
+    this.elements.btnSkipTutorial?.classList.toggle(
+      'is-hidden',
+      tutorial.isSkipped || tutorial.stepNumber === tutorial.totalSteps
+    );
+
+    if (this.elements.tutorialProgressPips) {
+      const pips = this.elements.tutorialProgressPips.querySelectorAll('.progress-pip');
+      pips.forEach((pip, index) => {
+        const isDone = tutorial.isSkipped || index < tutorial.stepNumber - 1;
+        const isActive = !tutorial.isSkipped && index === tutorial.stepNumber - 1;
+        pip.classList.toggle('is-done', isDone);
+        pip.classList.toggle('is-active', isActive);
+      });
+    }
+
+    const { checklist } = tutorial;
+    if (checklist) {
+      this._setChecklistPill(this.elements.chkShards, checklist.shardsText, checklist.shardsDone, false);
+      this._setChecklistPill(this.elements.chkAxis, checklist.axisText, checklist.axisDone, false);
+      this._setChecklistPill(this.elements.chkRails, checklist.railsText, checklist.railsDone, !checklist.railsDone);
+      this._setChecklistPill(this.elements.chkHeat, checklist.heatText, checklist.heatDone, !checklist.heatDone);
+    }
+  }
+
+  _setChecklistPill(el, text, isDone, isAlert) {
+    if (!el) {
+      return;
+    }
+    el.textContent = text;
+    el.classList.toggle('is-done', Boolean(isDone));
+    el.classList.toggle('is-alert', Boolean(isAlert));
   }
 
   _updateHeatMeter({ heatPercent, heatCelsius, heatState, heatLabel }) {
@@ -271,6 +390,9 @@ export class UIManager {
     this.elements.gameHud?.classList.add('is-hidden');
     this.elements.helpModal?.classList.add('is-hidden');
     this.elements.overheatModal?.classList.add('is-hidden');
+    this.elements.levelCompleteModal?.classList.add('is-hidden');
+    this.elements.level2PlaceholderModal?.classList.add('is-hidden');
+    this.elements.tutorialPanel?.classList.add('is-hidden');
     this.elements.hudContextBanner?.classList.add('is-hidden');
     this.elements.errorFallback?.classList.remove('is-hidden');
   }

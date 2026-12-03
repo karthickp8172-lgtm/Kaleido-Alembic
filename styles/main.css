@@ -581,18 +581,131 @@ body {
 
 .game-hint-bar {
   position: absolute;
-  bottom: clamp(8px, 1.3vw, 14px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 16px;
+  bottom: clamp(10px, 1.3vw, 16px);
+  right: clamp(12px, 1.5vw, 18px);
+  padding: 6px 14px;
   border-radius: 999px;
   background: rgba(8, 12, 28, 0.78);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  font-size: clamp(0.68rem, 1vw, 0.78rem);
+  font-size: clamp(0.66rem, 0.95vw, 0.76rem);
   white-space: nowrap;
   pointer-events: none;
   z-index: 10;
+}
+
+.btn-xs {
+  padding: 3px 9px;
+  font-size: 0.7rem;
+  border-radius: 999px;
+}
+
+/* ==========================================================================
+   Level 1 Tutorial & Objective Panel
+   ========================================================================== */
+
+.tutorial-panel {
+  position: absolute;
+  left: clamp(10px, 1.5vw, 18px);
+  bottom: clamp(10px, 1.4vw, 16px);
+  width: min(375px, 46%);
+  padding: clamp(10px, 1.4vw, 14px) clamp(12px, 1.6vw, 16px);
+  border-radius: var(--radius-md);
+  background: linear-gradient(160deg, rgba(14, 20, 44, 0.9), rgba(7, 10, 24, 0.92));
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 22px rgba(79, 240, 255, 0.08);
+  backdrop-filter: blur(10px);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-step-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tutorial-step-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-gold);
+}
+
+.tutorial-step-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(0.86rem, 1.25vw, 1rem);
+  color: var(--text-primary);
+}
+
+.tutorial-progress-pips {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.progress-pip {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(138, 164, 255, 0.22);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.progress-pip.is-done {
+  background: var(--accent-cyan);
+}
+
+.progress-pip.is-active {
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.65);
+}
+
+.tutorial-instruction {
+  margin: 0;
+  font-size: clamp(0.74rem, 1vw, 0.82rem);
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.tutorial-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chk-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: rgba(6, 10, 24, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.chk-pill.is-done {
+  color: var(--accent-gold);
+  border-color: rgba(255, 209, 102, 0.55);
+  background: rgba(255, 209, 102, 0.12);
+}
+
+.chk-pill.is-alert {
+  color: #ff8fa3;
+  border-color: rgba(255, 77, 109, 0.65);
+  background: rgba(255, 77, 109, 0.14);
 }
 
 kbd {
@@ -696,6 +809,14 @@ kbd {
   .game-hint-bar {
     display: none;
   }
+
+  .tutorial-panel {
+    width: calc(100% - 20px);
+    left: 10px;
+    bottom: 8px;
+    padding: 8px 10px;
+    gap: 5px;
+  }
 }
 
 .help-panel {
@@ -786,6 +907,67 @@ kbd {
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
+}
+
+.level-complete-modal,
+.level2-modal {
+  background: rgba(5, 8, 20, 0.72);
+  backdrop-filter: blur(8px);
+  z-index: 25;
+}
+
+.complete-card {
+  width: min(520px, 92%);
+  text-align: center;
+  border-color: rgba(255, 209, 102, 0.8);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8), 0 0 42px rgba(79, 240, 255, 0.22);
+}
+
+.complete-eyebrow {
+  color: var(--accent-cyan);
+}
+
+.complete-title {
+  color: var(--accent-gold);
+}
+
+.complete-subtitle {
+  margin: 12px auto 18px;
+  max-width: 42ch;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  font-size: 0.92rem;
+}
+
+.complete-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.stat-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(8, 12, 28, 0.75);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
 }
 
 .error-card {

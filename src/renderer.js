@@ -71,7 +71,9 @@ export class Renderer {
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
     const showChamber =
-      scene.state === GAME_STATES.PLAYING || scene.state === GAME_STATES.OVERHEATED;
+      scene.state === GAME_STATES.PLAYING ||
+      scene.state === GAME_STATES.OVERHEATED ||
+      scene.state === GAME_STATES.LEVEL_COMPLETE;
 
     this._drawMidnightBackdrop(ctx, scene.elapsedTime);
     this._drawRoseWindow(ctx, scene.elapsedTime, showChamber);
@@ -245,33 +247,25 @@ export class Renderer {
 
     ctx.save();
 
-    // Subtle hexagonal perimeter connecting designated symmetry points
-    if (points.length >= 6) {
-      const orderedIds = [
-        'sp-top-left',
-        'sp-top-right',
-        'sp-mid-right',
-        'sp-bot-right',
-        'sp-bot-left',
-        'sp-mid-left',
-      ];
-      const ordered = orderedIds
-        .map((id) => points.find((pt) => pt.id === id))
-        .filter(Boolean);
+    // Subtle polygon perimeter connecting any number of designated symmetry points
+    if (points.length >= 3) {
+      const ordered = [...points].sort((a, b) => {
+        const angleA = Math.atan2(a.y - network.centerY, a.x - network.centerX);
+        const angleB = Math.atan2(b.y - network.centerY, b.x - network.centerX);
+        return angleA - angleB;
+      });
 
-      if (ordered.length === 6) {
-        ctx.beginPath();
-        ordered.forEach((pt, idx) => {
-          if (idx === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        });
-        ctx.closePath();
-        ctx.strokeStyle = network.isNetworkAligned
-          ? 'rgba(255, 209, 102, 0.45)'
-          : 'rgba(138, 164, 255, 0.16)';
-        ctx.lineWidth = network.isNetworkAligned ? 2 : 1.2;
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      ordered.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = network.isNetworkAligned
+        ? 'rgba(255, 209, 102, 0.45)'
+        : 'rgba(138, 164, 255, 0.16)';
+      ctx.lineWidth = network.isNetworkAligned ? 2 : 1.2;
+      ctx.stroke();
     }
 
     // Mirror-pair beams & spoke conduits to central Alembic

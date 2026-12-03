@@ -17,6 +17,7 @@ import { PlayerState } from './player.js';
 import { NodeRegistry } from './nodes.js';
 import { RailNetwork } from './rails.js';
 import { HeatSystem } from './heat.js';
+import { TutorialManager } from './tutorial.js';
 import { getLevelDefinition } from './levels.js';
 
 /**
@@ -76,6 +77,8 @@ export class Game {
     this.nodes = new NodeRegistry();
     this.rails = new RailNetwork();
     this.heat = new HeatSystem();
+    this.tutorial = new TutorialManager();
+    this.levelElapsedTime = 0;
 
     this.level = getLevelDefinition();
     this.alembic = new Alembic(this.level.alembic);
@@ -161,8 +164,8 @@ export class Game {
     this.burstParticles = [];
     this.player.reset();
     this.heat.reset();
-    this._contextNote = null;
-    this._contextNoteTimer = 0;
+    this.tutorial.reset();
+    this.levelElapsedTime = 0;
 
     this.state = GAME_STATES.PLAYING;
     this.returnStateFromHelp = GAME_STATES.PLAYING;
@@ -209,6 +212,30 @@ export class Game {
       }
       this._syncUI();
     }
+  }
+
+  /**
+   * Skips guided tutorial steps and moves directly to the purification objective.
+   */
+  skipTutorial() {
+    if (this.state !== GAME_STATES.PLAYING) {
+      return;
+    }
+    this.tutorial.skip();
+    this._setContextNote('Tutorial skipped — complete the purification objective to finish Level 1.', 2.6);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    this._syncUI();
+  }
+
+  /**
+   * Advances from Level 1 Complete to the Level 2 placeholder screen.
+   */
+  continueToNextLevel() {
+    this.state = GAME_STATES.LEVEL2_PLACEHOLDER;
+    this.returnStateFromHelp = GAME_STATES.LEVEL2_PLACEHOLDER;
+    this._syncUI();
   }
 
   /**
@@ -271,7 +298,26 @@ export class Game {
     if (selectedShard) {
       return `Shard ${selectedShard.label} active — drag to a symmetry socket or use Arrow keys.`;
     }
-    return 'Align 6 shards onto sockets and prevent same-charge rail collisions.';
+    return 'Align 4 shards onto sockets and resolve rail R1 to purify the elixir.';
+  }
+
+  _formatDuration(seconds) {
+    const clamped = Math.max(0, seconds);
+    const mins = Math.floor(clamped / 60);
+    const secs = Math.floor(clamped % 60);
+    const tenths = Math.floor((clamped * 10) % 10);
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+  }
+
+  _triggerLevelComplete() {
+    this.symmetryNetwork.endDrag();
+    this.nodes.endPointerInteraction();
+    this.state = GAME_STATES.LEVEL_COMPLETE;
+    this.returnStateFromHelp = GAME_STATES.LEVEL_COMPLETE;
+    this.canvas.style.cursor = 'default';
+    this._spawnBurst('complete', this.alembic.x, this.alembic.y, PALETTE.gold);
+    this._spawnBurst('complete', this.alembic.x, this.alembic.y, PALETTE.cyan);
+    this._syncUI();
   }
 
   _triggerOverheatFailure() {
@@ -325,6 +371,15 @@ export class Game {
       heatLabel: this.heat.getThresholdLabel(),
       contextMessage: this._getContextualMessage(),
       levelTitle: this.level.title,
+      tutorial: this.tutorial.getViewState({
+        symmetryNetwork: this.symmetryNetwork,
+        rails: this.rails,
+        heat: this.heat,
+      }),
+      completionStats: {
+        timeText: this._formatDuration(this.levelElapsedTime),
+        heatText: `${this.heat.getHeatPercent()}% · ${this.heat.getCelsius()}°C (${this.heat.getThresholdLabel()})`,
+      },
     });
   }
 
@@ -383,13 +438,19 @@ export class Game {
     if (this.input.wasKeyPressed('Escape')) {
       if (this.state === GAME_STATES.HELP) {
         this.closeHelp();
-      } else if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.OVERHEATED) {
+      } else if (
+        this.state === GAME_STATES.PLAYING ||
+        this.state === GAME_STATES.OVERHEATED ||
+        this.state === GAME_STATES.LEVEL_COMPLETE ||
+        this.state === GAME_STATES.LEVEL2_PLACEHOLDER
+      ) {
         this.returnToMenu();
       }
     }
   }
 
   _updatePlayingState(dt) {
+    this.levelElapsedTime += dt;
     const prevAlignment = this.symmetryNetwork.alignmentPercent;
     const prevAxis = this.symmetryNetwork.getAxisDegrees();
     const prevRailsValid = this.rails.isValid;
@@ -593,10 +654,28 @@ export class Game {
     this.heat.update(dt, {
       railsValid: this.rails.isValid,
       isHarmonized: this.isPuzzleStateValid(),
+      maxHeatCap: this.tutorial.getThermalCap(),
     });
 
     if (this.heat.isOverheated) {
       this._triggerOverheatFailure();
+      return;
+    }
+
+    const tutorialResult = this.tutorial.update(dt, {
+      symmetryNetwork: this.symmetryNetwork,
+      nodes: this.nodes,
+      rails: this.rails,
+      heat: this.heat,
+    });
+
+    if (tutorialResult.stepAdvanced) {
+      this._spawnBurst('axis', this.alembic.x, this.alembic.y, PALETTE.gold);
+      this._syncUI();
+    }
+
+    if (tutorialResult.levelCompleted) {
+      this._triggerLevelComplete();
       return;
     }
 

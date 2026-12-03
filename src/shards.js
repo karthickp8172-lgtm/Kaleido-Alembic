@@ -173,6 +173,8 @@ export class SymmetryNetwork {
     this.selectedShardId = null;
     this.draggingShardId = null;
     this._dragOffset = { x: 0, y: 0 };
+    this._dragStartPointer = { x: 0, y: 0 };
+    this._didDragMove = false;
     this._nudgeSettleTimer = 0;
     this._nudgingShardId = null;
 
@@ -295,7 +297,9 @@ export class SymmetryNetwork {
     shard.isDragging = true;
     this._dragOffset.x = shard.targetX - pointerX;
     this._dragOffset.y = shard.targetY - pointerY;
-    this._releaseShardFromPoint(shard);
+    this._dragStartPointer.x = pointerX;
+    this._dragStartPointer.y = pointerY;
+    this._didDragMove = false;
   }
 
   /**
@@ -312,6 +316,19 @@ export class SymmetryNetwork {
       return;
     }
 
+    if (!this._didDragMove) {
+      const movedDist = Math.hypot(
+        pointerX - this._dragStartPointer.x,
+        pointerY - this._dragStartPointer.y
+      );
+      if (movedDist > 4) {
+        this._didDragMove = true;
+        this._releaseShardFromPoint(shard);
+      } else {
+        return;
+      }
+    }
+
     shard.setTargetPosition(pointerX + this._dragOffset.x, pointerY + this._dragOffset.y);
     const nearest = this._findNearestAvailablePoint(shard.targetX, shard.targetY, this.snapRadius);
     shard.previewPointId = nearest ? nearest.id : null;
@@ -319,24 +336,34 @@ export class SymmetryNetwork {
 
   /**
    * Ends the current drag and snaps the shard if near a designated symmetry point.
-   * @returns {boolean} True if a shard snapped into place.
+   * @returns {{ ended: boolean, snapped: boolean, moved: boolean }}
    */
   endDrag() {
     if (!this.draggingShardId) {
-      return false;
+      return { ended: false, snapped: false, moved: false };
     }
     const shard = this.shards.find((s) => s.id === this.draggingShardId);
+    const moved = this._didDragMove;
     this.draggingShardId = null;
+    this._didDragMove = false;
 
     if (!shard) {
-      return false;
+      return { ended: true, snapped: false, moved };
     }
 
     shard.isDragging = false;
     shard.previewPointId = null;
+
+    if (!moved && shard.snappedPointId) {
+      return { ended: true, snapped: true, moved: false };
+    }
+
     const snapped = this._trySnapShard(shard);
+    if (moved && !snapped) {
+      this._emitEffect('misaligned', shard.x, shard.y, PALETTE.magenta);
+    }
     this._recalculateAlignment();
-    return snapped;
+    return { ended: true, snapped, moved };
   }
 
   /**
@@ -383,7 +410,10 @@ export class SymmetryNetwork {
     this._nudgeSettleTimer = 0;
     if (nudgedShard) {
       nudgedShard.previewPointId = null;
-      this._trySnapShard(nudgedShard);
+      const snapped = this._trySnapShard(nudgedShard);
+      if (!snapped) {
+        this._emitEffect('misaligned', nudgedShard.x, nudgedShard.y, PALETTE.magenta);
+      }
     }
   }
 

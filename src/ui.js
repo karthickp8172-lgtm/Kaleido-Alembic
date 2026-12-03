@@ -1,13 +1,15 @@
-import { GAME_STATES } from './config.js';
+import { GAME_STATES, HEAT_STATES } from './config.js';
 
 /**
- * Manages DOM screens, buttons, HUD telemetry, and error fallback views.
- * Keeps UI state synchronized with Game state transitions.
+ * Manages DOM screens, buttons, Phase 04 HUD telemetry, contextual warnings,
+ * Overheated failure modal, and error fallback views.
  */
 export class UIManager {
   /**
    * @param {object} callbacks
    * @param {() => void} callbacks.onPlay
+   * @param {() => void} [callbacks.onReset]
+   * @param {() => void} [callbacks.onCycleCharge]
    * @param {() => void} callbacks.onOpenHelp
    * @param {() => void} callbacks.onCloseHelp
    * @param {() => void} callbacks.onReturnToMenu
@@ -18,6 +20,7 @@ export class UIManager {
     this.elements = {
       mainMenu: document.getElementById('main-menu'),
       helpModal: document.getElementById('help-modal'),
+      overheatModal: document.getElementById('overheat-modal'),
       gameHud: document.getElementById('game-hud'),
       gameHintBar: document.getElementById('game-hint-bar'),
       errorFallback: document.getElementById('error-fallback'),
@@ -31,14 +34,23 @@ export class UIManager {
       btnHudMenu: document.getElementById('btn-hud-menu'),
       btnHelpBack: document.getElementById('btn-help-back'),
       btnHelpCloseIcon: document.getElementById('btn-help-close-icon'),
+      btnOverheatRestart: document.getElementById('btn-overheat-restart'),
+      btnOverheatMenu: document.getElementById('btn-overheat-menu'),
 
       hudSelectionStatus: document.getElementById('hud-selection-status'),
       hudAlignmentPercent: document.getElementById('hud-alignment-percent'),
-      hudAxisAngle: document.getElementById('hud-axis-angle'),
       hudRailStatus: document.getElementById('hud-rail-status'),
       hudPhaseLabel: document.getElementById('hud-phase-label'),
-      railWarningBanner: document.getElementById('rail-warning-banner'),
-      railWarningText: document.getElementById('rail-warning-text'),
+
+      hudHeatPill: document.getElementById('hud-heat-pill'),
+      hudHeatValue: document.getElementById('hud-heat-value'),
+      hudHeatState: document.getElementById('hud-heat-state'),
+      hudHeatFill: document.getElementById('hud-heat-fill'),
+      hudHeatProgressbar: document.getElementById('hud-heat-progressbar'),
+
+      hudContextBanner: document.getElementById('hud-context-banner'),
+      hudContextBadge: document.getElementById('hud-context-badge'),
+      hudContextText: document.getElementById('hud-context-text'),
     };
 
     this._validateElements();
@@ -49,6 +61,7 @@ export class UIManager {
     const requiredKeys = [
       'mainMenu',
       'helpModal',
+      'overheatModal',
       'gameHud',
       'btnPlay',
       'btnHelp',
@@ -58,6 +71,8 @@ export class UIManager {
       'btnHudMenu',
       'btnHelpBack',
       'btnHelpCloseIcon',
+      'btnOverheatRestart',
+      'btnOverheatMenu',
     ];
 
     for (const key of requiredKeys) {
@@ -100,7 +115,15 @@ export class UIManager {
       this.callbacks.onCloseHelp?.();
     });
 
-    // Clicking backdrop outside the modal card closes Help cleanly.
+    this.elements.btnOverheatRestart.addEventListener('click', () => {
+      this.callbacks.onReset?.();
+    });
+
+    this.elements.btnOverheatMenu.addEventListener('click', () => {
+      this.callbacks.onReturnToMenu?.();
+    });
+
+    // Clicking backdrop outside the help modal card closes Help cleanly.
     this.elements.helpModal.addEventListener('click', (event) => {
       if (event.target === this.elements.helpModal) {
         this.callbacks.onCloseHelp?.();
@@ -116,33 +139,26 @@ export class UIManager {
   syncState(state, underlyingState = GAME_STATES.MENU) {
     const isMenu = state === GAME_STATES.MENU;
     const isPlaying = state === GAME_STATES.PLAYING;
+    const isOverheated = state === GAME_STATES.OVERHEATED;
     const isHelp = state === GAME_STATES.HELP;
 
     const showMenu = isMenu || (isHelp && underlyingState === GAME_STATES.MENU);
-    const showHud = isPlaying || (isHelp && underlyingState === GAME_STATES.PLAYING);
+    const showHud =
+      isPlaying ||
+      isOverheated ||
+      (isHelp && (underlyingState === GAME_STATES.PLAYING || underlyingState === GAME_STATES.OVERHEATED));
 
     this.elements.mainMenu.classList.toggle('is-hidden', !showMenu);
     this.elements.gameHud.classList.toggle('is-hidden', !showHud);
     this.elements.gameHintBar?.classList.toggle('is-hidden', !isPlaying);
+    this.elements.overheatModal.classList.toggle('is-hidden', !isOverheated);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
-    if (!isPlaying) {
-      this.elements.railWarningBanner?.classList.add('is-hidden');
-    }
+    this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
   }
 
   /**
-   * Updates in-game HUD telemetry and rail collision warnings safely.
+   * Updates in-game HUD telemetry, heat meter, and contextual status messages safely.
    * @param {object} telemetry
-   * @param {string} telemetry.selectionLabel
-   * @param {boolean} telemetry.selectionHighlight
-   * @param {boolean} telemetry.hasSelectedNode
-   * @param {number} telemetry.alignmentPercent
-   * @param {boolean} telemetry.isNetworkAligned
-   * @param {number} telemetry.axisDegrees
-   * @param {boolean} telemetry.railsValid
-   * @param {number} telemetry.conflictCount
-   * @param {string | null} telemetry.warningMessage
-   * @param {string} telemetry.levelTitle
    */
   updateHud({
     selectionLabel,
@@ -150,10 +166,13 @@ export class UIManager {
     hasSelectedNode,
     alignmentPercent,
     isNetworkAligned,
-    axisDegrees,
     railsValid,
     conflictCount,
-    warningMessage,
+    heatPercent,
+    heatCelsius,
+    heatState,
+    heatLabel,
+    contextMessage,
     levelTitle,
   }) {
     if (this.elements.hudSelectionStatus) {
@@ -166,11 +185,6 @@ export class UIManager {
       this.elements.hudAlignmentPercent.classList.toggle('is-selected', Boolean(isNetworkAligned));
     }
 
-    if (this.elements.hudAxisAngle) {
-      this.elements.hudAxisAngle.textContent = `${axisDegrees ?? 0}°`;
-      this.elements.hudAxisAngle.classList.toggle('is-selected', axisDegrees === 0);
-    }
-
     if (this.elements.hudRailStatus) {
       this.elements.hudRailStatus.textContent = railsValid
         ? 'Valid'
@@ -179,19 +193,70 @@ export class UIManager {
       this.elements.hudRailStatus.classList.toggle('is-selected', Boolean(railsValid));
     }
 
-    this.elements.btnHudCycleCharge?.classList.toggle('is-hidden', !hasSelectedNode);
+    this._updateHeatMeter({ heatPercent, heatCelsius, heatState, heatLabel });
+    this._updateContextBanner({ railsValid, heatState, contextMessage });
 
-    if (this.elements.railWarningBanner && this.elements.railWarningText) {
-      const showWarning = !railsValid && Boolean(warningMessage);
-      this.elements.railWarningBanner.classList.toggle('is-hidden', !showWarning);
-      if (showWarning) {
-        this.elements.railWarningText.textContent = warningMessage;
-      }
-    }
+    this.elements.btnHudCycleCharge?.classList.toggle('is-hidden', !hasSelectedNode);
 
     if (this.elements.hudPhaseLabel && levelTitle) {
       this.elements.hudPhaseLabel.textContent = levelTitle;
     }
+  }
+
+  _updateHeatMeter({ heatPercent, heatCelsius, heatState, heatLabel }) {
+    const pct = Math.max(0, Math.min(100, heatPercent ?? 0));
+    const celsius = heatCelsius ?? 20;
+    const state = heatState ?? HEAT_STATES.SAFE;
+
+    if (this.elements.hudHeatValue) {
+      this.elements.hudHeatValue.textContent = `${pct}% · ${celsius}°C`;
+      this.elements.hudHeatValue.classList.toggle(
+        'is-error',
+        state === HEAT_STATES.CRITICAL || state === HEAT_STATES.OVERHEATED
+      );
+      this.elements.hudHeatValue.classList.toggle('is-selected', state === HEAT_STATES.WARNING);
+    }
+
+    if (this.elements.hudHeatState) {
+      this.elements.hudHeatState.textContent = heatLabel ?? 'Safe';
+    }
+
+    if (this.elements.hudHeatFill) {
+      this.elements.hudHeatFill.style.width = `${pct}%`;
+    }
+
+    if (this.elements.hudHeatProgressbar) {
+      this.elements.hudHeatProgressbar.setAttribute('aria-valuenow', String(pct));
+    }
+
+    if (this.elements.hudHeatPill) {
+      this.elements.hudHeatPill.classList.toggle('is-safe', state === HEAT_STATES.SAFE);
+      this.elements.hudHeatPill.classList.toggle('is-warning', state === HEAT_STATES.WARNING);
+      this.elements.hudHeatPill.classList.toggle('is-critical', state === HEAT_STATES.CRITICAL);
+      this.elements.hudHeatPill.classList.toggle('is-overheated', state === HEAT_STATES.OVERHEATED);
+    }
+  }
+
+  _updateContextBanner({ railsValid, heatState, contextMessage }) {
+    const banner = this.elements.hudContextBanner;
+    const badge = this.elements.hudContextBadge;
+    const text = this.elements.hudContextText;
+    if (!banner || !text) {
+      return;
+    }
+
+    const isConflict = !railsValid;
+    const isCritical = heatState === HEAT_STATES.CRITICAL || heatState === HEAT_STATES.OVERHEATED;
+    const isWarning = !isConflict && !isCritical && heatState === HEAT_STATES.WARNING;
+
+    banner.classList.toggle('is-conflict', isConflict);
+    banner.classList.toggle('is-critical', isCritical);
+    banner.classList.toggle('is-warning', isWarning);
+
+    if (badge) {
+      badge.textContent = isConflict || isCritical || isWarning ? '!' : '✦';
+    }
+    text.textContent = contextMessage ?? '';
   }
 
   /**
@@ -205,6 +270,8 @@ export class UIManager {
     this.elements.mainMenu?.classList.add('is-hidden');
     this.elements.gameHud?.classList.add('is-hidden');
     this.elements.helpModal?.classList.add('is-hidden');
+    this.elements.overheatModal?.classList.add('is-hidden');
+    this.elements.hudContextBanner?.classList.add('is-hidden');
     this.elements.errorFallback?.classList.remove('is-hidden');
   }
 }

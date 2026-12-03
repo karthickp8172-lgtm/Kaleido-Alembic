@@ -18,41 +18,58 @@
         aria-label="Kaleido Alembic interactive puzzle canvas"
       ></canvas>
 
-      <!-- In-Game HUD Overlay (visible during 'playing' state) -->
+      <!-- In-Game HUD Overlay (visible during 'playing' and 'overheated' states) -->
       <header id="game-hud" class="game-hud is-hidden" aria-live="polite">
         <div class="hud-cluster hud-brand">
           <img src="./assets/emblem.svg" alt="" class="hud-emblem" />
           <div class="hud-titles">
             <span class="hud-title">Kaleido Alembic</span>
-            <span id="hud-phase-label" class="hud-subtitle">Chamber 01 · Symmetry-Shard Lattice</span>
+            <span id="hud-phase-label" class="hud-subtitle">Chamber 01 · Charged Lattice</span>
           </div>
         </div>
 
         <div class="hud-cluster hud-telemetry">
-          <div class="telemetry-pill">
-            <span class="telemetry-label">Active</span>
-            <span id="hud-selection-status" class="telemetry-value">None</span>
+          <div id="hud-heat-pill" class="telemetry-pill telemetry-heat is-safe">
+            <div class="heat-header-row">
+              <span class="telemetry-label">Flask Heat</span>
+              <span id="hud-heat-value" class="telemetry-value">0% · 20°C</span>
+              <span id="hud-heat-state" class="heat-state-tag">Safe</span>
+            </div>
+            <div
+              class="heat-meter-track"
+              role="progressbar"
+              aria-label="Flask Heat Percentage"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              id="hud-heat-progressbar"
+            >
+              <div id="hud-heat-fill" class="heat-meter-fill"></div>
+            </div>
           </div>
+
           <div class="telemetry-pill">
             <span class="telemetry-label">Alignment</span>
             <span id="hud-alignment-percent" class="telemetry-value">0%</span>
           </div>
+
           <div class="telemetry-pill">
-            <span class="telemetry-label">Axis</span>
-            <span id="hud-axis-angle" class="telemetry-value">135°</span>
-          </div>
-          <div class="telemetry-pill">
-            <span class="telemetry-label">Rails</span>
+            <span class="telemetry-label">Nodes / Rails</span>
             <span id="hud-rail-status" class="telemetry-value">Valid</span>
+          </div>
+
+          <div class="telemetry-pill telemetry-active">
+            <span class="telemetry-label">Active</span>
+            <span id="hud-selection-status" class="telemetry-value">None</span>
           </div>
         </div>
 
         <div class="hud-cluster hud-actions">
           <button id="btn-hud-cycle-charge" type="button" class="btn btn-primary btn-sm is-hidden">
-            Cycle Charge (C)
+            Charge (C)
           </button>
           <button id="btn-hud-reset" type="button" class="btn btn-ghost btn-sm">
-            Reset
+            Restart
           </button>
           <button id="btn-hud-help" type="button" class="btn btn-ghost btn-sm">
             Controls
@@ -63,10 +80,10 @@
         </div>
       </header>
 
-      <!-- Accessible Rail Collision Warning Banner -->
-      <div id="rail-warning-banner" class="rail-warning-banner is-hidden" role="alert" aria-live="assertive">
-        <span class="warning-badge" aria-hidden="true">!</span>
-        <span id="rail-warning-text" class="warning-text"></span>
+      <!-- Unified Contextual Status / Warning Banner -->
+      <div id="hud-context-banner" class="hud-context-banner is-hidden" role="status" aria-live="polite">
+        <span id="hud-context-badge" class="context-badge" aria-hidden="true">✦</span>
+        <span id="hud-context-text" class="context-text"></span>
       </div>
 
       <!-- In-Game Bottom Hint Bar -->
@@ -99,7 +116,7 @@
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 03 · Charged Nodes &amp; Rails</span>
+            <span class="version-badge">Phase 04 · Flask Heat &amp; HUD</span>
           </div>
         </div>
       </main>
@@ -167,12 +184,12 @@
             </div>
 
             <article class="help-panel help-lore">
-              <h3>Node Charges &amp; Rail Rule</h3>
+              <h3>Node Rules &amp; Flask Heat</h3>
               <p>
-                Connecting rails carry charge between nodes. Two identically charged nodes
-                (<strong>+</strong> with <strong>+</strong>, or <strong>−</strong> with <strong>−</strong>)
-                must never occupy or touch the same rail simultaneously. Use Neutral (<strong>○</strong>)
-                or opposite charges to resolve conflicts and validate the network.
+                Identically charged nodes (<strong>+</strong>/<strong>+</strong> or <strong>−</strong>/<strong>−</strong>)
+                must never share a rail. Rail conflicts and misaligned shard drops raise Flask Heat
+                (Safe &lt; 60%, Warning 60–79%, Critical 80–99%, Overheated 100%). Restoring valid rails
+                and aligning shards cools the flask back to equilibrium.
               </p>
             </article>
           </div>
@@ -180,6 +197,32 @@
           <div class="modal-footer">
             <button id="btn-help-back" type="button" class="btn btn-primary">
               Return
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Overheated Failure Overlay -->
+      <section
+        id="overheat-modal"
+        class="overlay-screen overheat-modal is-hidden"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="overheat-title"
+      >
+        <div class="modal-card overheat-card">
+          <p class="modal-eyebrow overheat-eyebrow">Thermal Containment Failure</p>
+          <h2 id="overheat-title" class="modal-title overheat-title">Flask Overheated (100%)</h2>
+          <p id="overheat-message" class="overheat-text">
+            Alembic temperature reached 120°C due to unresolved rail conflicts or repeated misalignments.
+            Restart the chamber to reset thermal equilibrium.
+          </p>
+          <div class="overheat-actions">
+            <button id="btn-overheat-restart" type="button" class="btn btn-primary btn-lg">
+              Restart Chamber
+            </button>
+            <button id="btn-overheat-menu" type="button" class="btn btn-secondary btn-lg">
+              Main Menu
             </button>
           </div>
         </div>

@@ -7,6 +7,7 @@ import {
   SYMMETRY_CONFIG,
   CHARGE_TYPES,
   RAIL_CONFIG,
+  HEAT_STATES,
 } from './config.js';
 
 /**
@@ -69,15 +70,25 @@ export class Renderer {
     ctx.save();
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
+    const showChamber =
+      scene.state === GAME_STATES.PLAYING || scene.state === GAME_STATES.OVERHEATED;
+
     this._drawMidnightBackdrop(ctx, scene.elapsedTime);
-    this._drawRoseWindow(ctx, scene.elapsedTime, scene.state === GAME_STATES.PLAYING);
+    this._drawRoseWindow(ctx, scene.elapsedTime, showChamber);
     this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime);
 
-    if (scene.state === GAME_STATES.PLAYING && scene.symmetryNetwork) {
+    if (showChamber && scene.symmetryNetwork) {
       this._drawSymmetryLattice(ctx, scene.symmetryNetwork, scene.elapsedTime);
       this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime);
       this._drawSymmetryAxis(ctx, scene.symmetryNetwork, scene.elapsedTime);
-      this._drawAlembic(ctx, scene.alembic, scene.symmetryNetwork, scene.elapsedTime, scene.isPuzzleStateValid);
+      this._drawAlembic(
+        ctx,
+        scene.alembic,
+        scene.symmetryNetwork,
+        scene.elapsedTime,
+        scene.isPuzzleStateValid,
+        scene.heat
+      );
       this._drawAlignmentIndicator(
         ctx,
         scene.alembic,
@@ -436,19 +447,35 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawAlembic(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false) {
+  _drawAlembic(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false, heat = null) {
     const { x, y, radius, isSelected, isHovered, selectionPulse } = alembic;
     const networkAligned = Boolean(isPuzzleStateValid);
     const active = isSelected || networkAligned;
 
+    const heatRatio = heat ? heat.getHeatRatio() : 0;
+    const heatState = heat ? heat.getThresholdState() : HEAT_STATES.SAFE;
+    const isWarning = heatState === HEAT_STATES.WARNING;
+    const isCritical = heatState === HEAT_STATES.CRITICAL;
+    const isOverheated = heatState === HEAT_STATES.OVERHEATED;
+
     ctx.save();
     ctx.translate(x, y);
 
-    if (active || isHovered) {
-      const haloRadius = radius + (active ? 26 + Math.sin(selectionPulse * 4 + elapsedTime * 2) * 4 : 18);
-      const haloColor = active ? 'rgba(255, 209, 102, 0.36)' : 'rgba(79, 240, 255, 0.24)';
+    // Thermal / selection ambient halo
+    if (active || isHovered || heatRatio > 0.15) {
+      const thermalPulse =
+        isCritical || isOverheated ? Math.sin(elapsedTime * 7) * 6 : Math.sin(elapsedTime * 3) * 3;
+      const haloRadius = radius + 22 + thermalPulse + heatRatio * 14;
+      const haloColor =
+        isCritical || isOverheated
+          ? 'rgba(255, 77, 109, 0.48)'
+          : isWarning
+            ? 'rgba(255, 183, 3, 0.38)'
+            : active
+              ? 'rgba(255, 209, 102, 0.36)'
+              : 'rgba(79, 240, 255, 0.24)';
 
-      const halo = ctx.createRadialGradient(0, 0, radius * 0.4, 0, 0, haloRadius + 16);
+      const halo = ctx.createRadialGradient(0, 0, radius * 0.35, 0, 0, haloRadius + 16);
       halo.addColorStop(0, haloColor);
       halo.addColorStop(1, 'rgba(5, 7, 17, 0)');
       ctx.fillStyle = halo;
@@ -457,42 +484,107 @@ export class Renderer {
       ctx.fill();
     }
 
+    // Gentle warning pulse ring at critical or overheated heat
+    if (isCritical || isOverheated) {
+      const wave = (elapsedTime * (isOverheated ? 1.5 : 1.0)) % 1;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 0.72 * (1 - wave));
+      ctx.strokeStyle = isOverheated ? '#ff4d6d' : '#ffb703';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 16 + wave * 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Outer brass / gold astrolabe base ring
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(10, 15, 34, 0.9)';
     ctx.fill();
-    ctx.strokeStyle = active ? PALETTE.gold : isHovered ? PALETTE.cyan : 'rgba(255, 209, 102, 0.58)';
-    ctx.lineWidth = active ? 3 : 2;
+    ctx.strokeStyle =
+      isCritical || isOverheated
+        ? '#ff4d6d'
+        : isWarning
+          ? '#ffb703'
+          : active
+            ? PALETTE.gold
+            : isHovered
+              ? PALETTE.cyan
+              : 'rgba(255, 209, 102, 0.58)';
+    ctx.lineWidth = active || isCritical || isOverheated ? 3 : 2;
     ctx.stroke();
 
     // Alembic flask silhouette inside the medallion
     const flaskGrad = ctx.createLinearGradient(-22, -32, 24, 34);
-    flaskGrad.addColorStop(0, active ? 'rgba(79, 240, 255, 0.6)' : 'rgba(79, 240, 255, 0.3)');
-    flaskGrad.addColorStop(0.55, active ? 'rgba(255, 78, 205, 0.48)' : 'rgba(157, 78, 221, 0.3)');
-    flaskGrad.addColorStop(1, 'rgba(255, 209, 102, 0.38)');
+    if (isCritical || isOverheated) {
+      flaskGrad.addColorStop(0, 'rgba(255, 183, 3, 0.52)');
+      flaskGrad.addColorStop(1, 'rgba(255, 77, 109, 0.56)');
+    } else if (isWarning) {
+      flaskGrad.addColorStop(0, 'rgba(79, 240, 255, 0.38)');
+      flaskGrad.addColorStop(1, 'rgba(255, 183, 3, 0.5)');
+    } else {
+      flaskGrad.addColorStop(0, active ? 'rgba(79, 240, 255, 0.6)' : 'rgba(79, 240, 255, 0.3)');
+      flaskGrad.addColorStop(0.55, active ? 'rgba(255, 78, 205, 0.48)' : 'rgba(157, 78, 221, 0.3)');
+      flaskGrad.addColorStop(1, 'rgba(255, 209, 102, 0.38)');
+    }
+
+    const traceFlaskBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(-7, -32);
+      ctx.lineTo(-7, -15);
+      ctx.lineTo(-27, 17);
+      ctx.quadraticCurveTo(-30, 30, -16, 30);
+      ctx.lineTo(16, 30);
+      ctx.quadraticCurveTo(30, 30, 27, 17);
+      ctx.lineTo(7, -15);
+      ctx.lineTo(7, -32);
+      ctx.closePath();
+    };
+
+    traceFlaskBody();
+    ctx.fillStyle = flaskGrad;
+    ctx.fill();
+
+    // Rising internal thermal elixir fill proportional to heatRatio (0..1)
+    if (heatRatio > 0.01) {
+      ctx.save();
+      traceFlaskBody();
+      ctx.clip();
+      const fillTopY = 30 - heatRatio * 56;
+      const fillGrad = ctx.createLinearGradient(0, fillTopY, 0, 32);
+      if (isCritical || isOverheated) {
+        fillGrad.addColorStop(0, 'rgba(255, 183, 3, 0.72)');
+        fillGrad.addColorStop(1, 'rgba(255, 77, 109, 0.85)');
+      } else if (isWarning) {
+        fillGrad.addColorStop(0, 'rgba(255, 209, 102, 0.65)');
+        fillGrad.addColorStop(1, 'rgba(251, 133, 0, 0.72)');
+      } else {
+        fillGrad.addColorStop(0, 'rgba(79, 240, 255, 0.45)');
+        fillGrad.addColorStop(1, 'rgba(157, 78, 221, 0.55)');
+      }
+      ctx.fillStyle = fillGrad;
+      ctx.fillRect(-32, fillTopY, 64, 65);
+      ctx.restore();
+    }
+
+    // Flask outline and top rim
+    traceFlaskBody();
+    ctx.strokeStyle =
+      isCritical || isOverheated ? '#ff8fa3' : isWarning ? '#ffd166' : active ? '#ffffff' : PALETTE.gold;
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
     ctx.beginPath();
     ctx.moveTo(-10, -32);
     ctx.lineTo(10, -32);
-    ctx.moveTo(-7, -32);
-    ctx.lineTo(-7, -15);
-    ctx.lineTo(-27, 17);
-    ctx.quadraticCurveTo(-30, 30, -16, 30);
-    ctx.lineTo(16, 30);
-    ctx.quadraticCurveTo(30, 30, 27, 17);
-    ctx.lineTo(7, -15);
-    ctx.lineTo(7, -32);
-    ctx.closePath();
-
-    ctx.fillStyle = flaskGrad;
-    ctx.fill();
-    ctx.strokeStyle = active ? '#ffffff' : PALETTE.gold;
-    ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Glowing elixir diamond core scales slightly with alignment
-    const coreScale = 0.95 + network.alignmentRatio * 0.22 + (active ? Math.sin(elapsedTime * 4) * 0.05 : 0);
+    // Glowing elixir diamond core scales slightly with alignment & heat pulse
+    const coreScale =
+      0.95 +
+      network.alignmentRatio * 0.22 +
+      (active || isCritical ? Math.sin(elapsedTime * (isCritical ? 8 : 4) + selectionPulse) * 0.06 : 0);
     ctx.save();
     ctx.scale(coreScale, coreScale);
     ctx.beginPath();
@@ -501,9 +593,17 @@ export class Renderer {
     ctx.lineTo(0, 24);
     ctx.lineTo(-13, 12);
     ctx.closePath();
-    ctx.fillStyle = networkAligned ? PALETTE.gold : PALETTE.cyan;
-    ctx.shadowColor = networkAligned ? PALETTE.gold : PALETTE.cyan;
-    ctx.shadowBlur = networkAligned ? 22 : 12;
+    const coreColor =
+      isCritical || isOverheated
+        ? '#ff4d6d'
+        : isWarning
+          ? '#ffb703'
+          : networkAligned
+            ? PALETTE.gold
+            : PALETTE.cyan;
+    ctx.fillStyle = coreColor;
+    ctx.shadowColor = coreColor;
+    ctx.shadowBlur = networkAligned || isCritical || isOverheated ? 22 : 12;
     ctx.fill();
     ctx.restore();
 

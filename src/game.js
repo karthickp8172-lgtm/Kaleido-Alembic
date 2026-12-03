@@ -8,6 +8,8 @@ import {
   SYMMETRY_CONFIG,
   NODE_CONFIG,
   CHARGE_TYPES,
+  HEAT_CONFIG,
+  HEAT_STATES,
 } from './config.js';
 import { Alembic } from './alembic.js';
 import { SymmetryNetwork } from './shards.js';
@@ -80,6 +82,9 @@ export class Game {
     this.symmetryNetwork = this._createSymmetryNetwork(this.level);
     this._loadNodesAndRails(this.level);
 
+    this._contextNote = null;
+    this._contextNoteTimer = 0;
+
     this._onLoopFrame = this._loop.bind(this);
     this._onResize = this._handleResize.bind(this);
     this._resizeObserver = null;
@@ -150,9 +155,14 @@ export class Game {
     this.alembic = new Alembic(this.level.alembic);
     this.symmetryNetwork = this._createSymmetryNetwork(this.level);
     this._loadNodesAndRails(this.level);
+
+    this._contextNote = null;
+    this._contextNoteTimer = 0;
     this.burstParticles = [];
     this.player.reset();
     this.heat.reset();
+    this._contextNote = null;
+    this._contextNoteTimer = 0;
 
     this.state = GAME_STATES.PLAYING;
     this.returnStateFromHelp = GAME_STATES.PLAYING;
@@ -224,6 +234,57 @@ export class Game {
     return this.rails.isValid && this.symmetryNetwork.isNetworkAligned;
   }
 
+  _setContextNote(message, duration = 2.4) {
+    this._contextNote = message;
+    this._contextNoteTimer = duration;
+  }
+
+  _getContextualMessage() {
+    const heatState = this.heat.getThresholdState();
+    const heatPct = this.heat.getHeatPercent();
+    const celsius = this.heat.getCelsius();
+
+    if (this.heat.isOverheated || this.state === GAME_STATES.OVERHEATED) {
+      return `Flask overheated (${heatPct}% · ${celsius}°C)! Thermal rupture — restart chamber.`;
+    }
+    if (!this.rails.isValid && this.rails.warningMessage) {
+      return this.rails.warningMessage;
+    }
+    if (heatState === HEAT_STATES.CRITICAL) {
+      return `CRITICAL HEAT (${heatPct}% · ${celsius}°C)! Align shards & keep rails valid to cool.`;
+    }
+    if (heatState === HEAT_STATES.WARNING) {
+      return `Thermal warning (${heatPct}% · ${celsius}°C) — avoid misaligned drops and rail conflicts.`;
+    }
+    if (this._contextNote && this._contextNoteTimer > 0) {
+      return this._contextNote;
+    }
+    if (this.isPuzzleStateValid()) {
+      return 'Lattice harmonized & rails balanced — vessel cooling to equilibrium.';
+    }
+
+    const selectedNode = this.nodes.getSelectedNode();
+    if (selectedNode) {
+      return `Node ${selectedNode.label} active — click again or press C to cycle charge (+/−/○).`;
+    }
+    const selectedShard = this.symmetryNetwork.getSelectedShard();
+    if (selectedShard) {
+      return `Shard ${selectedShard.label} active — drag to a symmetry socket or use Arrow keys.`;
+    }
+    return 'Align 6 shards onto sockets and prevent same-charge rail collisions.';
+  }
+
+  _triggerOverheatFailure() {
+    this.symmetryNetwork.endDrag();
+    this.nodes.endPointerInteraction();
+    this.state = GAME_STATES.OVERHEATED;
+    this.returnStateFromHelp = GAME_STATES.OVERHEATED;
+    this.canvas.style.cursor = 'default';
+    this._spawnBurst('complete', this.alembic.x, this.alembic.y, '#ff4d6d');
+    this._spawnBurst('collision', this.alembic.x, this.alembic.y, '#ffb703');
+    this._syncUI();
+  }
+
   _syncUI() {
     const selectedNode = this.nodes.getSelectedNode();
     const selectedShard = this.symmetryNetwork.getSelectedShard();
@@ -258,6 +319,11 @@ export class Game {
       railsValid: this.rails.isValid,
       conflictCount: this.rails.conflicts.length,
       warningMessage: this.rails.warningMessage,
+      heatPercent: this.heat.getHeatPercent(),
+      heatCelsius: this.heat.getCelsius(),
+      heatState: this.heat.getThresholdState(),
+      heatLabel: this.heat.getThresholdLabel(),
+      contextMessage: this._getContextualMessage(),
       levelTitle: this.level.title,
     });
   }
@@ -297,6 +363,8 @@ export class Game {
 
     if (this.state === GAME_STATES.PLAYING) {
       this._updatePlayingState(dt);
+    } else if (this.state === GAME_STATES.OVERHEATED) {
+      this.heat.update(dt);
     }
 
     this.input.endFrame();
@@ -315,7 +383,7 @@ export class Game {
     if (this.input.wasKeyPressed('Escape')) {
       if (this.state === GAME_STATES.HELP) {
         this.closeHelp();
-      } else if (this.state === GAME_STATES.PLAYING) {
+      } else if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.OVERHEATED) {
         this.returnToMenu();
       }
     }
@@ -327,6 +395,16 @@ export class Game {
     const prevRailsValid = this.rails.isValid;
     const prevConflictCount = this.rails.conflicts.length;
     const prevWarning = this.rails.warningMessage;
+    const prevHeatPercent = this.heat.getHeatPercent();
+    const prevHeatState = this.heat.getThresholdState();
+    const prevHadContextNote = this._contextNoteTimer > 0;
+
+    if (this._contextNoteTimer > 0) {
+      this._contextNoteTimer = Math.max(0, this._contextNoteTimer - dt);
+      if (this._contextNoteTimer === 0) {
+        this._contextNote = null;
+      }
+    }
 
     const pointer = this.input.pointer;
     this.player.setCursor(pointer.x, pointer.y);
@@ -391,8 +469,8 @@ export class Game {
       (!pointer.isDown && (this.nodes.draggingNodeId || this.symmetryNetwork.draggingShardId))
     ) {
       const nodeResult = this.nodes.endPointerInteraction();
-      const shardSnapped = this.symmetryNetwork.endDrag();
-      if (nodeResult.ended || shardSnapped) {
+      const shardResult = this.symmetryNetwork.endDrag();
+      if (nodeResult.ended || shardResult.ended) {
         this.rails.evaluate(this.nodes);
         this._syncUI();
       }
@@ -471,17 +549,55 @@ export class Game {
     this.symmetryNetwork.update(dt);
     this.nodes.update(dt);
     this.rails.update(dt, this.nodes);
-    this.heat.update(dt);
 
-    // Spawn subtle burst particles for shard, node, rail collision, and axis feedback
-    for (const effect of this.symmetryNetwork.consumeEffects()) {
-      this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+    if (!prevRailsValid && this.rails.isValid) {
+      this._setContextNote('Rail conflict cleared — flask cooling.', 2.5);
     }
+
+    // Spawn burst particles and route discrete thermal events (with cooldowns)
+    for (const effect of this.symmetryNetwork.consumeEffects()) {
+      if (effect.type === 'snap') {
+        this.heat.applyCoolingRelief();
+        this._setContextNote('Shard locked into symmetry socket — cooling vessel.', 2.0);
+        this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+      } else if (effect.type === 'misaligned') {
+        const applied = this.heat.registerEvent(
+          'shard_misaligned',
+          HEAT_CONFIG.impulses.shardMisaligned,
+          HEAT_CONFIG.cooldowns.shardMisaligned
+        );
+        if (applied) {
+          this._setContextNote('Misaligned shard release increased flask heat.', 2.2);
+          this._spawnBurst('collision', effect.x, effect.y, '#ffb703');
+        }
+      } else {
+        this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+      }
+    }
+
     for (const effect of this.nodes.consumeEffects()) {
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
     }
+
     for (const effect of this.rails.consumeEffects()) {
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+      if (effect.type === 'collision') {
+        this.heat.registerEvent(
+          'rail_conflict',
+          HEAT_CONFIG.impulses.railConflict,
+          HEAT_CONFIG.cooldowns.railConflict
+        );
+      }
+    }
+
+    this.heat.update(dt, {
+      railsValid: this.rails.isValid,
+      isHarmonized: this.isPuzzleStateValid(),
+    });
+
+    if (this.heat.isOverheated) {
+      this._triggerOverheatFailure();
+      return;
     }
 
     if (
@@ -489,7 +605,10 @@ export class Game {
       this.symmetryNetwork.getAxisDegrees() !== prevAxis ||
       this.rails.isValid !== prevRailsValid ||
       this.rails.conflicts.length !== prevConflictCount ||
-      this.rails.warningMessage !== prevWarning
+      this.rails.warningMessage !== prevWarning ||
+      this.heat.getHeatPercent() !== prevHeatPercent ||
+      this.heat.getThresholdState() !== prevHeatState ||
+      (prevHadContextNote && this._contextNoteTimer === 0)
     ) {
       this._syncUI();
     }

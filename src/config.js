@@ -15,6 +15,7 @@ export const GAME_STATES = Object.freeze({
   MENU: 'menu',
   PLAYING: 'playing',
   HELP: 'help',
+  OVERHEATED: 'overheated',
 });
 
 export const PALETTE = Object.freeze({
@@ -100,4 +101,39 @@ export const RAIL_CONFIG = Object.freeze({
   conflictAccent: '#ffb703',
   validColor: 'rgba(79, 240, 255, 0.55)',
   neutralColor: 'rgba(138, 164, 255, 0.32)',
+});
+
+export const HEAT_STATES = Object.freeze({
+  SAFE: 'safe',
+  WARNING: 'warning',
+  CRITICAL: 'critical',
+  OVERHEATED: 'overheated',
+});
+
+export const HEAT_CONFIG = Object.freeze({
+  minHeat: 0,
+  maxHeat: 100,
+  baseCelsius: 20,
+  maxCelsius: 120,
+  thresholds: {
+    warningMin: 60,
+    criticalMin: 80,
+    overheatedMin: 100,
+  },
+  impulses: {
+    railConflict: 22,
+    shardMisaligned: 14,
+    shardSnapRelief: -7,
+    unresolvedRailPulse: 8,
+  },
+  cooldowns: {
+    railConflict: 1.25,
+    shardMisaligned: 1.0,
+    unresolvedRailPulse: 1.5,
+  },
+  rates: {
+    risePerSecond: 24,
+    passiveCoolPerSecond: 5.5,
+    harmonizedCoolPerSecond: 14,
+  },
 });

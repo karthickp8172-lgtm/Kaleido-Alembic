@@ -25,6 +25,7 @@ export class UIManager {
 
       btnPlay: document.getElementById('btn-play'),
       btnHelp: document.getElementById('btn-help'),
+      btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
       btnHudReset: document.getElementById('btn-hud-reset'),
       btnHudHelp: document.getElementById('btn-hud-help'),
       btnHudMenu: document.getElementById('btn-hud-menu'),
@@ -34,7 +35,10 @@ export class UIManager {
       hudSelectionStatus: document.getElementById('hud-selection-status'),
       hudAlignmentPercent: document.getElementById('hud-alignment-percent'),
       hudAxisAngle: document.getElementById('hud-axis-angle'),
+      hudRailStatus: document.getElementById('hud-rail-status'),
       hudPhaseLabel: document.getElementById('hud-phase-label'),
+      railWarningBanner: document.getElementById('rail-warning-banner'),
+      railWarningText: document.getElementById('rail-warning-text'),
     };
 
     this._validateElements();
@@ -48,6 +52,7 @@ export class UIManager {
       'gameHud',
       'btnPlay',
       'btnHelp',
+      'btnHudCycleCharge',
       'btnHudReset',
       'btnHudHelp',
       'btnHudMenu',
@@ -69,6 +74,10 @@ export class UIManager {
 
     this.elements.btnHelp.addEventListener('click', () => {
       this.callbacks.onOpenHelp?.();
+    });
+
+    this.elements.btnHudCycleCharge.addEventListener('click', () => {
+      this.callbacks.onCycleCharge?.();
     });
 
     this.elements.btnHudReset.addEventListener('click', () => {
@@ -116,24 +125,35 @@ export class UIManager {
     this.elements.gameHud.classList.toggle('is-hidden', !showHud);
     this.elements.gameHintBar?.classList.toggle('is-hidden', !isPlaying);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
+    if (!isPlaying) {
+      this.elements.railWarningBanner?.classList.add('is-hidden');
+    }
   }
 
   /**
-   * Updates in-game HUD telemetry safely.
+   * Updates in-game HUD telemetry and rail collision warnings safely.
    * @param {object} telemetry
    * @param {string} telemetry.selectionLabel
    * @param {boolean} telemetry.selectionHighlight
+   * @param {boolean} telemetry.hasSelectedNode
    * @param {number} telemetry.alignmentPercent
    * @param {boolean} telemetry.isNetworkAligned
    * @param {number} telemetry.axisDegrees
+   * @param {boolean} telemetry.railsValid
+   * @param {number} telemetry.conflictCount
+   * @param {string | null} telemetry.warningMessage
    * @param {string} telemetry.levelTitle
    */
   updateHud({
     selectionLabel,
     selectionHighlight,
+    hasSelectedNode,
     alignmentPercent,
     isNetworkAligned,
     axisDegrees,
+    railsValid,
+    conflictCount,
+    warningMessage,
     levelTitle,
   }) {
     if (this.elements.hudSelectionStatus) {
@@ -149,6 +169,24 @@ export class UIManager {
     if (this.elements.hudAxisAngle) {
       this.elements.hudAxisAngle.textContent = `${axisDegrees ?? 0}°`;
       this.elements.hudAxisAngle.classList.toggle('is-selected', axisDegrees === 0);
+    }
+
+    if (this.elements.hudRailStatus) {
+      this.elements.hudRailStatus.textContent = railsValid
+        ? 'Valid'
+        : `Conflict (${conflictCount})`;
+      this.elements.hudRailStatus.classList.toggle('is-error', !railsValid);
+      this.elements.hudRailStatus.classList.toggle('is-selected', Boolean(railsValid));
+    }
+
+    this.elements.btnHudCycleCharge?.classList.toggle('is-hidden', !hasSelectedNode);
+
+    if (this.elements.railWarningBanner && this.elements.railWarningText) {
+      const showWarning = !railsValid && Boolean(warningMessage);
+      this.elements.railWarningBanner.classList.toggle('is-hidden', !showWarning);
+      if (showWarning) {
+        this.elements.railWarningText.textContent = warningMessage;
+      }
     }
 
     if (this.elements.hudPhaseLabel && levelTitle) {

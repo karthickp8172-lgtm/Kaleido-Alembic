@@ -6,6 +6,8 @@ import {
   PALETTE,
   AMBIENT_CONFIG,
   SYMMETRY_CONFIG,
+  NODE_CONFIG,
+  CHARGE_TYPES,
 } from './config.js';
 import { Alembic } from './alembic.js';
 import { SymmetryNetwork } from './shards.js';
@@ -76,6 +78,7 @@ export class Game {
     this.level = getLevelDefinition();
     this.alembic = new Alembic(this.level.alembic);
     this.symmetryNetwork = this._createSymmetryNetwork(this.level);
+    this._loadNodesAndRails(this.level);
 
     this._onLoopFrame = this._loop.bind(this);
     this._onResize = this._handleResize.bind(this);
@@ -95,6 +98,12 @@ export class Game {
       symmetryPoints: level.symmetry.points,
       shards: level.symmetry.shards,
     });
+  }
+
+  _loadNodesAndRails(level) {
+    this.nodes.loadFromConfig(level.nodes);
+    this.rails.loadFromConfig(level.rails);
+    this.rails.evaluate(this.nodes);
   }
 
   _bindResizeListeners() {
@@ -134,16 +143,15 @@ export class Game {
   }
 
   /**
-   * Enters the active symmetry-shard chamber from the menu (or resets it).
+   * Enters (or resets) the active chamber from the menu.
    */
   enterGame() {
     this.level = getLevelDefinition();
     this.alembic = new Alembic(this.level.alembic);
     this.symmetryNetwork = this._createSymmetryNetwork(this.level);
+    this._loadNodesAndRails(this.level);
     this.burstParticles = [];
     this.player.reset();
-    this.nodes.clear();
-    this.rails.clear();
     this.heat.reset();
 
     this.state = GAME_STATES.PLAYING;
@@ -159,6 +167,7 @@ export class Game {
    */
   returnToMenu() {
     this.symmetryNetwork.endDrag();
+    this.nodes.endPointerInteraction();
     this.state = GAME_STATES.MENU;
     this.returnStateFromHelp = GAME_STATES.MENU;
     this.canvas.style.cursor = 'default';
@@ -170,6 +179,7 @@ export class Game {
    */
   openHelp() {
     this.symmetryNetwork.endDrag();
+    this.nodes.endPointerInteraction();
     if (this.state !== GAME_STATES.HELP) {
       this.returnStateFromHelp = this.state;
     }
@@ -191,12 +201,41 @@ export class Game {
     }
   }
 
+  /**
+   * Cycles the charge of the currently selected node (invoked by HUD button or keyboard).
+   */
+  cycleSelectedNodeCharge() {
+    if (this.state !== GAME_STATES.PLAYING) {
+      return;
+    }
+    const changed = this.nodes.cycleNodeCharge();
+    if (changed) {
+      this.player.recordInteraction();
+      this.rails.evaluate(this.nodes);
+      this._syncUI();
+    }
+  }
+
+  /**
+   * Whether the overall chamber state is currently valid (no rail collisions and shards harmonized).
+   * @returns {boolean}
+   */
+  isPuzzleStateValid() {
+    return this.rails.isValid && this.symmetryNetwork.isNetworkAligned;
+  }
+
   _syncUI() {
+    const selectedNode = this.nodes.getSelectedNode();
     const selectedShard = this.symmetryNetwork.getSelectedShard();
+
     let selectionLabel = 'None';
     let selectionHighlight = false;
 
-    if (selectedShard) {
+    if (selectedNode) {
+      const meta = selectedNode.getChargeMeta();
+      selectionLabel = `${selectedNode.label} (${meta.symbol} ${meta.label})`;
+      selectionHighlight = true;
+    } else if (selectedShard) {
       selectionLabel = selectedShard.isAligned
         ? `Shard ${selectedShard.label} · Aligned`
         : selectedShard.snappedPointId
@@ -212,9 +251,13 @@ export class Game {
     this.ui.updateHud({
       selectionLabel,
       selectionHighlight,
+      hasSelectedNode: selectedNode !== null,
       alignmentPercent: this.symmetryNetwork.alignmentPercent,
-      isNetworkAligned: this.symmetryNetwork.isNetworkAligned,
+      isNetworkAligned: this.symmetryNetwork.isNetworkAligned && this.rails.isValid,
       axisDegrees: this.symmetryNetwork.getAxisDegrees(),
+      railsValid: this.rails.isValid,
+      conflictCount: this.rails.conflicts.length,
+      warningMessage: this.rails.warningMessage,
       levelTitle: this.level.title,
     });
   }
@@ -281,30 +324,50 @@ export class Game {
   _updatePlayingState(dt) {
     const prevAlignment = this.symmetryNetwork.alignmentPercent;
     const prevAxis = this.symmetryNetwork.getAxisDegrees();
+    const prevRailsValid = this.rails.isValid;
+    const prevConflictCount = this.rails.conflicts.length;
+    const prevWarning = this.rails.warningMessage;
 
     const pointer = this.input.pointer;
     this.player.setCursor(pointer.x, pointer.y);
 
-    const hoveredShard = this.symmetryNetwork.updateHover(pointer.x, pointer.y, pointer.inside);
+    const hoveredNode = this.nodes.updateHover(pointer.x, pointer.y, pointer.inside);
+    const hoveredShard = hoveredNode
+      ? null
+      : this.symmetryNetwork.updateHover(pointer.x, pointer.y, pointer.inside);
     const hoveredAlembic =
-      !hoveredShard && pointer.inside && this.alembic.containsPoint(pointer.x, pointer.y);
+      !hoveredNode &&
+      !hoveredShard &&
+      pointer.inside &&
+      this.alembic.containsPoint(pointer.x, pointer.y);
     this.alembic.setHovered(hoveredAlembic);
 
-    // Mouse down: select & begin dragging shard, toggle central Alembic, or deselect
+    // Mouse down: select node, select & drag shard, toggle central Alembic, or deselect all
     const click = this.input.consumeClick();
     if (click) {
-      const clickedShard = this.symmetryNetwork.getShardAt(click.x, click.y);
-      if (clickedShard) {
+      const clickedNode = this.nodes.getNodeAt(click.x, click.y);
+      const clickedShard = clickedNode ? null : this.symmetryNetwork.getShardAt(click.x, click.y);
+
+      if (clickedNode) {
+        this.symmetryNetwork.deselectAll();
+        this.alembic.setSelected(false);
+        this.nodes.beginPointerInteraction(clickedNode.id, click.x, click.y);
+        this.player.setSelectedEntity(clickedNode.id);
+        this.player.recordInteraction();
+      } else if (clickedShard) {
+        this.nodes.deselectAll();
         this.alembic.setSelected(false);
         this.symmetryNetwork.beginDrag(clickedShard.id, click.x, click.y);
         this.player.setSelectedEntity(clickedShard.id);
         this.player.recordInteraction();
       } else if (this.alembic.containsPoint(click.x, click.y)) {
+        this.nodes.deselectAll();
         this.symmetryNetwork.deselectAll();
         const selected = this.alembic.toggleSelected();
         this.player.setSelectedEntity(selected ? this.alembic.id : null);
         this.player.recordInteraction();
       } else {
+        this.nodes.deselectAll();
         this.symmetryNetwork.deselectAll();
         this.alembic.setSelected(false);
         this.player.setSelectedEntity(null);
@@ -313,21 +376,32 @@ export class Game {
     }
 
     // Active drag tracking
-    if (pointer.isDown && this.symmetryNetwork.draggingShardId) {
-      this.symmetryNetwork.dragTo(pointer.x, pointer.y);
+    if (pointer.isDown) {
+      if (this.nodes.draggingNodeId) {
+        this.nodes.dragTo(pointer.x, pointer.y);
+      } else if (this.symmetryNetwork.draggingShardId) {
+        this.symmetryNetwork.dragTo(pointer.x, pointer.y);
+      }
     }
 
-    // Pointer release or blur ends drag and checks snap-to-symmetry
+    // Pointer release or blur ends active drag (and cycles charge on node tap)
     const pointerUp = this.input.consumePointerUp();
-    if (pointerUp || (!pointer.isDown && this.symmetryNetwork.draggingShardId)) {
-      this.symmetryNetwork.endDrag();
-      this._syncUI();
+    if (
+      pointerUp ||
+      (!pointer.isDown && (this.nodes.draggingNodeId || this.symmetryNetwork.draggingShardId))
+    ) {
+      const nodeResult = this.nodes.endPointerInteraction();
+      const shardSnapped = this.symmetryNetwork.endDrag();
+      if (nodeResult.ended || shardSnapped) {
+        this.rails.evaluate(this.nodes);
+        this._syncUI();
+      }
     }
 
     // Cursor styling
-    if (this.symmetryNetwork.draggingShardId) {
+    if (this.nodes.draggingNodeId || this.symmetryNetwork.draggingShardId) {
       this.canvas.style.cursor = 'grabbing';
-    } else if (hoveredShard) {
+    } else if (hoveredNode || hoveredShard) {
       this.canvas.style.cursor = 'grab';
     } else if (hoveredAlembic) {
       this.canvas.style.cursor = 'pointer';
@@ -335,31 +409,56 @@ export class Game {
       this.canvas.style.cursor = 'default';
     }
 
-    // Arrow keys: fine adjustment of the currently selected shard
+    // Arrow keys: fine adjustment of whichever node or shard is currently selected
     const dirX =
       (this.input.isKeyDown('ArrowRight') ? 1 : 0) -
       (this.input.isKeyDown('ArrowLeft') ? 1 : 0);
     const dirY =
       (this.input.isKeyDown('ArrowDown') ? 1 : 0) -
       (this.input.isKeyDown('ArrowUp') ? 1 : 0);
-    const fineSpeed =
-      this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight')
+    const slowHeld = this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
+
+    const selectedNode = this.nodes.getSelectedNode();
+    if (selectedNode) {
+      const nodeSpeed = slowHeld ? NODE_CONFIG.fineAdjustSlowSpeed : NODE_CONFIG.fineAdjustSpeed;
+      this.nodes.nudgeSelected(dirX, dirY, dt, nodeSpeed);
+    } else {
+      const shardSpeed = slowHeld
         ? SYMMETRY_CONFIG.fineAdjustSlowSpeed
         : SYMMETRY_CONFIG.fineAdjustSpeed;
-    this.symmetryNetwork.nudgeSelected(dirX, dirY, dt, fineSpeed);
+      this.symmetryNetwork.nudgeSelected(dirX, dirY, dt, shardSpeed);
+    }
 
     // R key: rotate symmetry axis (Shift+R rotates counter-clockwise)
     if (this.input.wasKeyPressed('KeyR')) {
-      const reverse = this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
-      const delta = reverse ? -SYMMETRY_CONFIG.axisStepRadians : SYMMETRY_CONFIG.axisStepRadians;
+      const delta = slowHeld ? -SYMMETRY_CONFIG.axisStepRadians : SYMMETRY_CONFIG.axisStepRadians;
       this.symmetryNetwork.rotateAxis(delta);
       this.player.recordInteraction();
     }
 
-    // Space / Enter toggles central Alembic when no shard is selected and focus isn't on a button
+    // Node charge keyboard controls (C, Space/Enter when node selected, or 1/2/3 direct charge)
     const activeTag = document.activeElement?.tagName;
     const isButtonFocused = activeTag === 'BUTTON' || activeTag === 'A';
-    if (!isButtonFocused && !this.symmetryNetwork.getSelectedShard()) {
+    if (selectedNode) {
+      let chargeChanged = false;
+      if (this.input.wasKeyPressed('KeyC')) {
+        chargeChanged = this.nodes.cycleNodeCharge();
+      } else if (!isButtonFocused && (this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter'))) {
+        chargeChanged = this.nodes.cycleNodeCharge();
+      } else if (this.input.wasKeyPressed('Digit1')) {
+        chargeChanged = selectedNode.setCharge(CHARGE_TYPES.POSITIVE);
+      } else if (this.input.wasKeyPressed('Digit2')) {
+        chargeChanged = selectedNode.setCharge(CHARGE_TYPES.NEGATIVE);
+      } else if (this.input.wasKeyPressed('Digit3')) {
+        chargeChanged = selectedNode.setCharge(CHARGE_TYPES.NEUTRAL);
+      }
+
+      if (chargeChanged) {
+        this.player.recordInteraction();
+        this.rails.evaluate(this.nodes);
+        this._syncUI();
+      }
+    } else if (!isButtonFocused && !this.symmetryNetwork.getSelectedShard()) {
       if (this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter')) {
         const selected = this.alembic.toggleSelected();
         this.player.setSelectedEntity(selected ? this.alembic.id : null);
@@ -368,29 +467,39 @@ export class Game {
       }
     }
 
-    // Central Alembic automatically resonates when full network symmetry is achieved
     this.alembic.update(dt);
     this.symmetryNetwork.update(dt);
     this.nodes.update(dt);
-    this.rails.update(dt);
+    this.rails.update(dt, this.nodes);
     this.heat.update(dt);
 
-    // Spawn subtle burst particles for shard/axis feedback
+    // Spawn subtle burst particles for shard, node, rail collision, and axis feedback
     for (const effect of this.symmetryNetwork.consumeEffects()) {
+      this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+    }
+    for (const effect of this.nodes.consumeEffects()) {
+      this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+    }
+    for (const effect of this.rails.consumeEffects()) {
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
     }
 
     if (
       this.symmetryNetwork.alignmentPercent !== prevAlignment ||
-      this.symmetryNetwork.getAxisDegrees() !== prevAxis
+      this.symmetryNetwork.getAxisDegrees() !== prevAxis ||
+      this.rails.isValid !== prevRailsValid ||
+      this.rails.conflicts.length !== prevConflictCount ||
+      this.rails.warningMessage !== prevWarning
     ) {
       this._syncUI();
     }
   }
 
   _spawnBurst(type, x, y, color) {
-    const count = type === 'complete' ? 28 : type === 'snap' ? 14 : type === 'axis' ? 10 : 8;
-    const speedBase = type === 'complete' ? 120 : type === 'snap' ? 75 : 48;
+    const count =
+      type === 'complete' ? 28 : type === 'collision' ? 18 : type === 'snap' ? 14 : 10;
+    const speedBase =
+      type === 'complete' ? 120 : type === 'collision' ? 95 : type === 'snap' ? 75 : 52;
 
     for (let i = 0; i < count; i += 1) {
       const angle = (i * Math.PI * 2) / count + (Math.random() - 0.5) * 0.4;
@@ -401,8 +510,8 @@ export class Game {
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         life: 0,
-        maxLife: type === 'complete' ? 0.95 : 0.55,
-        radius: type === 'complete' ? 2.8 : 2.1,
+        maxLife: type === 'complete' ? 0.95 : type === 'collision' ? 0.65 : 0.52,
+        radius: type === 'complete' ? 2.8 : 2.2,
         color,
       });
     }
@@ -454,6 +563,8 @@ export class Game {
       player: this.player,
       nodes: this.nodes.getAll(),
       rails: this.rails.getAll(),
+      railNetwork: this.rails,
+      isPuzzleStateValid: this.isPuzzleStateValid(),
       heat: this.heat,
     });
   }

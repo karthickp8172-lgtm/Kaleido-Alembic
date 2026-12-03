@@ -41,9 +41,16 @@
             <span class="telemetry-label">Axis</span>
             <span id="hud-axis-angle" class="telemetry-value">135°</span>
           </div>
+          <div class="telemetry-pill">
+            <span class="telemetry-label">Rails</span>
+            <span id="hud-rail-status" class="telemetry-value">Valid</span>
+          </div>
         </div>
 
         <div class="hud-cluster hud-actions">
+          <button id="btn-hud-cycle-charge" type="button" class="btn btn-primary btn-sm is-hidden">
+            Cycle Charge (C)
+          </button>
           <button id="btn-hud-reset" type="button" class="btn btn-ghost btn-sm">
             Reset
           </button>
@@ -56,9 +63,15 @@
         </div>
       </header>
 
+      <!-- Accessible Rail Collision Warning Banner -->
+      <div id="rail-warning-banner" class="rail-warning-banner is-hidden" role="alert" aria-live="assertive">
+        <span class="warning-badge" aria-hidden="true">!</span>
+        <span id="rail-warning-text" class="warning-text"></span>
+      </div>
+
       <!-- In-Game Bottom Hint Bar -->
       <footer id="game-hint-bar" class="game-hint-bar is-hidden">
-        <span>Click &amp; drag shards to symmetry points · <kbd>Arrows</kbd> fine-tune · <kbd>R</kbd> rotate axis · <kbd>Esc</kbd> menu</span>
+        <span>Click/drag shards &amp; nodes · Click node again or <kbd>C</kbd> to cycle charge (+/−/○) · <kbd>R</kbd> rotate axis · <kbd>Esc</kbd> menu</span>
       </footer>
 
       <!-- Main Menu Overlay -->
@@ -86,7 +99,7 @@
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 02 · Symmetry-Shard Network</span>
+            <span class="version-badge">Phase 03 · Charged Nodes &amp; Rails</span>
           </div>
         </div>
       </main>
@@ -117,11 +130,15 @@
                 <ul class="control-list">
                   <li>
                     <span class="control-key">Left Click</span>
-                    <span class="control-desc">Select a glowing symmetry shard or the central Alembic vessel.</span>
+                    <span class="control-desc">Select a symmetry shard, charged node, or the central Alembic.</span>
+                  </li>
+                  <li>
+                    <span class="control-key">Click Selected Node</span>
+                    <span class="control-desc">Click an already-selected node again to cycle its charge: Positive (<strong>+</strong>), Negative (<strong>−</strong>), or Neutral (<strong>○</strong>).</span>
                   </li>
                   <li>
                     <span class="control-key">Click &amp; Drag</span>
-                    <span class="control-desc">Move the selected shard toward designated symmetry points to snap it into place.</span>
+                    <span class="control-desc">Move shards onto symmetry sockets, or reposition nodes and test rail occupancy.</span>
                   </li>
                 </ul>
               </article>
@@ -130,30 +147,32 @@
                 <h3>Keyboard Controls</h3>
                 <ul class="control-list">
                   <li>
+                    <span class="control-key"><kbd>C</kbd> / <kbd>Space</kbd> / <kbd>1</kbd>–<kbd>3</kbd></span>
+                    <span class="control-desc">Cycle or set the selected node's charge (<kbd>1</kbd> +, <kbd>2</kbd> −, <kbd>3</kbd> ○).</span>
+                  </li>
+                  <li>
                     <span class="control-key"><kbd>Arrow Keys</kbd> (+ <kbd>Shift</kbd>)</span>
-                    <span class="control-desc">Fine-tune the position of the selected shard (<kbd>Shift</kbd> for micro-precision).</span>
+                    <span class="control-desc">Fine-tune the selected shard or node position.</span>
                   </li>
                   <li>
                     <span class="control-key"><kbd>R</kbd> (+ <kbd>Shift</kbd>)</span>
-                    <span class="control-desc">Rotate the symmetry axis around the Alembic (<kbd>Shift+R</kbd> reverses direction).</span>
+                    <span class="control-desc">Rotate the symmetry axis (<kbd>Shift+R</kbd> reverses).</span>
                   </li>
                   <li>
-                    <span class="control-key"><kbd>H</kbd></span>
-                    <span class="control-desc">Open or close this Controls &amp; Help codex.</span>
-                  </li>
-                  <li>
-                    <span class="control-key"><kbd>Esc</kbd></span>
-                    <span class="control-desc">Close Help modal or return to the Main Menu.</span>
+                    <span class="control-key"><kbd>H</kbd> / <kbd>Esc</kbd></span>
+                    <span class="control-desc">Toggle Help or return to the Main Menu.</span>
                   </li>
                 </ul>
               </article>
             </div>
 
             <article class="help-panel help-lore">
-              <h3>Symmetry-Shard Alignment</h3>
+              <h3>Node Charges &amp; Rail Rule</h3>
               <p>
-                Position all six stained-glass shards onto the designated symmetry sockets around the central Alembic,
-                then rotate the symmetry axis with <kbd>R</kbd> until it locks vertically at 0° to reach 100% harmonic alignment.
+                Connecting rails carry charge between nodes. Two identically charged nodes
+                (<strong>+</strong> with <strong>+</strong>, or <strong>−</strong> with <strong>−</strong>)
+                must never occupy or touch the same rail simultaneously. Use Neutral (<strong>○</strong>)
+                or opposite charges to resolve conflicts and validate the network.
               </p>
             </article>
           </div>

@@ -5,6 +5,8 @@ import {
   AMBIENT_CONFIG,
   GAME_STATES,
   SYMMETRY_CONFIG,
+  CHARGE_TYPES,
+  RAIL_CONFIG,
 } from './config.js';
 
 /**
@@ -73,9 +75,17 @@ export class Renderer {
 
     if (scene.state === GAME_STATES.PLAYING && scene.symmetryNetwork) {
       this._drawSymmetryLattice(ctx, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime);
       this._drawSymmetryAxis(ctx, scene.symmetryNetwork, scene.elapsedTime);
-      this._drawAlembic(ctx, scene.alembic, scene.symmetryNetwork, scene.elapsedTime);
-      this._drawAlignmentIndicator(ctx, scene.alembic, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawAlembic(ctx, scene.alembic, scene.symmetryNetwork, scene.elapsedTime, scene.isPuzzleStateValid);
+      this._drawAlignmentIndicator(
+        ctx,
+        scene.alembic,
+        scene.symmetryNetwork,
+        scene.elapsedTime,
+        scene.isPuzzleStateValid
+      );
+      this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime);
       this._drawSymmetryShards(ctx, scene.symmetryNetwork, scene.elapsedTime);
       this._drawBurstParticles(ctx, scene.burstParticles ?? []);
     }
@@ -426,9 +436,9 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawAlembic(ctx, alembic, network, elapsedTime) {
+  _drawAlembic(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false) {
     const { x, y, radius, isSelected, isHovered, selectionPulse } = alembic;
-    const networkAligned = network.isNetworkAligned;
+    const networkAligned = Boolean(isPuzzleStateValid);
     const active = isSelected || networkAligned;
 
     ctx.save();
@@ -500,11 +510,13 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawAlignmentIndicator(ctx, alembic, network, elapsedTime) {
+  _drawAlignmentIndicator(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false) {
     const { x, y, radius } = alembic;
     const gaugeRadius = radius + 14;
     const startAngle = -Math.PI / 2;
     const endAngle = startAngle + Math.PI * 2 * network.alignmentRatio;
+    const harmonized = Boolean(isPuzzleStateValid);
+    const blockedByRail = network.isNetworkAligned && !harmonized;
 
     ctx.save();
     ctx.translate(x, y);
@@ -520,9 +532,14 @@ export class Renderer {
     if (network.alignmentRatio > 0.005) {
       ctx.beginPath();
       ctx.arc(0, 0, gaugeRadius, startAngle, endAngle);
-      ctx.strokeStyle = network.isNetworkAligned ? PALETTE.gold : PALETTE.cyan;
-      ctx.shadowColor = network.isNetworkAligned ? PALETTE.gold : PALETTE.cyan;
-      ctx.shadowBlur = network.isNetworkAligned ? 14 : 8;
+      const arcColor = blockedByRail
+        ? RAIL_CONFIG.conflictColor
+        : harmonized
+          ? PALETTE.gold
+          : PALETTE.cyan;
+      ctx.strokeStyle = arcColor;
+      ctx.shadowColor = arcColor;
+      ctx.shadowBlur = harmonized ? 14 : 8;
       ctx.lineWidth = 4.2;
       ctx.lineCap = 'round';
       ctx.stroke();
@@ -536,7 +553,14 @@ export class Renderer {
     const readoutY = y + 258;
 
     ctx.font = '700 14px "Inter", "Segoe UI", system-ui, sans-serif';
-    if (network.isNetworkAligned) {
+    if (blockedByRail) {
+      ctx.fillStyle = RAIL_CONFIG.conflictColor;
+      ctx.fillText(
+        `ALIGNMENT ${network.alignmentPercent}% · BLOCKED BY RAIL CONFLICT`,
+        x,
+        readoutY
+      );
+    } else if (harmonized) {
       const shimmer = 0.85 + 0.15 * Math.sin(elapsedTime * 5);
       ctx.globalAlpha = shimmer;
       ctx.fillStyle = PALETTE.gold;
@@ -708,6 +732,229 @@ export class Renderer {
     ctx.fillText(shard.label, 0, radius + 16);
 
     ctx.restore();
+  }
+
+  _drawRails(ctx, rails, elapsedTime) {
+    for (const rail of rails) {
+      const { x1, y1, x2, y2, isValid, isConducting, flowOffset, collisionPulse } = rail;
+      const mid = rail.getMidpoint();
+
+      ctx.save();
+
+      // Dark outer leaded channel
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.strokeStyle = 'rgba(5, 8, 19, 0.9)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      if (!isValid) {
+        // Invalid colliding rail: pulsing crimson core & oscillating overload wave
+        const pulse = 0.65 + 0.35 * Math.sin(collisionPulse);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = RAIL_CONFIG.conflictColor;
+        ctx.shadowColor = RAIL_CONFIG.conflictColor;
+        ctx.shadowBlur = 16 * pulse;
+        ctx.lineWidth = 4.6 + pulse * 1.6;
+        ctx.stroke();
+
+        // Jagged overload arc along the rail
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const segments = 14;
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        for (let i = 0; i <= segments; i += 1) {
+          const t = i / segments;
+          const jitter =
+            i === 0 || i === segments
+              ? 0
+              : Math.sin(t * Math.PI * 5 + elapsedTime * 18) * 5.5;
+          const px = x1 + dx * t + nx * jitter;
+          const py = y1 + dy * t + ny * jitter;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = RAIL_CONFIG.conflictAccent;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Accessible '!' collision badge at midpoint
+        ctx.beginPath();
+        ctx.arc(mid.x, mid.y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = RAIL_CONFIG.conflictColor;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#050711';
+        ctx.fillText('!', mid.x, mid.y + 0.5);
+      } else {
+        // Valid rail conduit
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = isConducting ? RAIL_CONFIG.validColor : RAIL_CONFIG.neutralColor;
+        ctx.shadowColor = isConducting ? PALETTE.cyan : 'transparent';
+        ctx.shadowBlur = isConducting ? 8 : 0;
+        ctx.lineWidth = isConducting ? 3.2 : 2.2;
+        ctx.stroke();
+
+        // Flowing energy particles along valid conducting rails
+        if (isConducting) {
+          ctx.shadowBlur = 6;
+          for (let k = 0; k < 2; k += 1) {
+            const t = (flowOffset + k * 0.5) % 1;
+            const fx = x1 + (x2 - x1) * t;
+            const fy = y1 + (y2 - y1) * t;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = PALETTE.gold;
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  _drawNodes(ctx, nodes, elapsedTime) {
+    for (const node of nodes) {
+      const meta = node.getChargeMeta();
+      const shakeX =
+        node.collisionShakeTimer > 0
+          ? Math.sin(elapsedTime * 55) * 4 * (node.collisionShakeTimer / 0.45)
+          : 0;
+      const shakeY =
+        node.collisionShakeTimer > 0
+          ? Math.cos(elapsedTime * 48) * 3 * (node.collisionShakeTimer / 0.45)
+          : 0;
+
+      ctx.save();
+      ctx.translate(node.x + shakeX, node.y + shakeY);
+
+      const scale = node.isDragging ? 1.09 : node.isHovered ? 1.05 : 1;
+      ctx.scale(scale, scale);
+
+      // Collision or selection ambient halo
+      if (node.isConflicting || node.isSelected || node.isHovered) {
+        const haloR = node.radius + 17;
+        const haloColor = node.isConflicting
+          ? 'rgba(255, 77, 109, 0.44)'
+          : node.isSelected
+            ? 'rgba(255, 209, 102, 0.34)'
+            : meta.glow;
+
+        const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, haloR);
+        halo.addColorStop(0, haloColor);
+        halo.addColorStop(1, 'rgba(5, 7, 17, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Charge change expanding ripple ring
+      if (node.chargeFlashTimer > 0) {
+        const progress = 1 - node.chargeFlashTimer / 0.55;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, node.radius + progress * 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Selection rotating dashed ring
+      if (node.isSelected) {
+        ctx.save();
+        ctx.rotate(node.selectionPulse * 1.3);
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, node.radius + 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Distinct outer frame shape per charge type (accessible beyond color alone)
+      ctx.fillStyle = 'rgba(9, 13, 30, 0.92)';
+      ctx.shadowColor = node.isConflicting ? RAIL_CONFIG.conflictColor : meta.color;
+      ctx.shadowBlur = node.isConflicting ? 16 : node.isSelected ? 14 : 9;
+
+      if (node.charge === CHARGE_TYPES.NEGATIVE) {
+        // Octagonal ring for Negative (−)
+        ctx.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const a = (i * Math.PI) / 4 + Math.PI / 8;
+          const px = Math.cos(a) * node.radius;
+          const py = Math.sin(a) * node.radius;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, node.radius, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      ctx.strokeStyle = node.isConflicting
+        ? RAIL_CONFIG.conflictColor
+        : node.isSelected
+          ? '#ffffff'
+          : meta.color;
+      ctx.lineWidth = node.isConflicting || node.isSelected ? 2.6 : 2;
+      ctx.stroke();
+
+      // Positive charge gets an inner concentric ring for distinct non-color silhouette
+      ctx.shadowBlur = 0;
+      if (node.charge === CHARGE_TYPES.POSITIVE) {
+        ctx.beginPath();
+        ctx.arc(0, 0, node.radius - 5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(79, 240, 255, 0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else if (node.charge === CHARGE_TYPES.NEUTRAL) {
+        ctx.beginPath();
+        ctx.setLineDash([3, 4]);
+        ctx.arc(0, 0, node.radius - 5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(219, 230, 255, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // High-contrast charge symbol (+, −, ○)
+      ctx.font = '800 19px "Inter", "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = node.isConflicting ? '#ffe3ea' : meta.color;
+      ctx.fillText(meta.symbol, 0, 1);
+
+      // Node identifier + symbol badge underneath
+      ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = node.isConflicting ? RAIL_CONFIG.conflictAccent : '#e5ecff';
+      ctx.fillText(`${node.label} ${meta.symbol}`, 0, node.radius + 15);
+
+      ctx.restore();
+    }
   }
 
   _drawBurstParticles(ctx, burstParticles) {

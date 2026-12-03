@@ -58,3 +58,46 @@ export const SYMMETRY_CONFIG = Object.freeze({
   fineAdjustSlowSpeed: 55,
   axisLength: 270,
 });
+
+export const CHARGE_TYPES = Object.freeze({
+  POSITIVE: 'positive',
+  NEGATIVE: 'negative',
+  NEUTRAL: 'neutral',
+});
+
+export const CHARGE_METADATA = Object.freeze({
+  [CHARGE_TYPES.POSITIVE]: {
+    label: 'Positive',
+    symbol: '+',
+    color: '#4ff0ff',
+    glow: 'rgba(79, 240, 255, 0.45)',
+  },
+  [CHARGE_TYPES.NEGATIVE]: {
+    label: 'Negative',
+    symbol: '−',
+    color: '#ff4ecd',
+    glow: 'rgba(255, 78, 205, 0.45)',
+  },
+  [CHARGE_TYPES.NEUTRAL]: {
+    label: 'Neutral',
+    symbol: '○',
+    color: '#dbe6ff',
+    glow: 'rgba(219, 230, 255, 0.35)',
+  },
+});
+
+export const NODE_CONFIG = Object.freeze({
+  defaultRadius: 23,
+  hitPadding: 9,
+  dragThresholdPx: 5,
+  fineAdjustSpeed: 135,
+  fineAdjustSlowSpeed: 55,
+});
+
+export const RAIL_CONFIG = Object.freeze({
+  halfWidth: 5,
+  conflictColor: '#ff4d6d',
+  conflictAccent: '#ffb703',
+  validColor: 'rgba(79, 240, 255, 0.55)',
+  neutralColor: 'rgba(138, 164, 255, 0.32)',
+});

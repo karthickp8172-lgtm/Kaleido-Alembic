@@ -22,6 +22,7 @@ function bootstrap() {
     ui = new UIManager({
       onPlay: () => game?.enterGame(),
       onReset: () => game?.enterGame(),
+      onCycleCharge: () => game?.cycleSelectedNodeCharge(),
       onOpenHelp: () => game?.openHelp(),
       onCloseHelp: () => game?.closeHelp(),
       onReturnToMenu: () => game?.returnToMenu(),

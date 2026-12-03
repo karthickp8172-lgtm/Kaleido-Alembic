@@ -1,13 +1,13 @@
-import { ALEMBIC_DEFAULTS, PALETTE, SYMMETRY_CONFIG } from './config.js';
+import { ALEMBIC_DEFAULTS, PALETTE, SYMMETRY_CONFIG, CHARGE_TYPES } from './config.js';
 
 /**
- * Level registry & Chamber definitions (Phase 02).
- * Defines Chamber 01 with the central Alembic, 6 designated symmetry points,
- * and 6 glowing symmetry shards arranged around the vessel.
+ * Level registry & Chamber definitions (Phase 03).
+ * Defines Chamber 01 with the central Alembic, 6 symmetry shards & points,
+ * and a surrounding network of 6 charged nodes connected by 8 alchemical rails.
  */
 export const SYMMETRY_CHAMBER_LEVEL = Object.freeze({
   id: 'chamber-01',
-  title: 'Chamber 01 · Symmetry-Shard Lattice',
+  title: 'Chamber 01 · Charged Lattice',
   alembic: {
     id: ALEMBIC_DEFAULTS.id,
     x: ALEMBIC_DEFAULTS.x,
@@ -78,8 +78,24 @@ export const SYMMETRY_CHAMBER_LEVEL = Object.freeze({
       },
     ],
   },
-  nodes: [],
-  rails: [],
+  nodes: [
+    { id: 'node-1', label: 'N1', x: 225, y: 152, charge: CHARGE_TYPES.POSITIVE },
+    { id: 'node-2', label: 'N2', x: 145, y: 370, charge: CHARGE_TYPES.NEUTRAL },
+    { id: 'node-3', label: 'N3', x: 225, y: 588, charge: CHARGE_TYPES.NEGATIVE },
+    { id: 'node-4', label: 'N4', x: 1055, y: 152, charge: CHARGE_TYPES.NEGATIVE },
+    { id: 'node-5', label: 'N5', x: 1135, y: 370, charge: CHARGE_TYPES.NEUTRAL },
+    { id: 'node-6', label: 'N6', x: 1055, y: 588, charge: CHARGE_TYPES.POSITIVE },
+  ],
+  rails: [
+    { id: 'rail-1', label: 'R1', nodeAId: 'node-1', nodeBId: 'node-2' },
+    { id: 'rail-2', label: 'R2', nodeAId: 'node-2', nodeBId: 'node-3' },
+    { id: 'rail-3', label: 'R3', nodeAId: 'node-1', nodeBId: 'node-3' },
+    { id: 'rail-4', label: 'R4', nodeAId: 'node-4', nodeBId: 'node-5' },
+    { id: 'rail-5', label: 'R5', nodeAId: 'node-5', nodeBId: 'node-6' },
+    { id: 'rail-6', label: 'R6', nodeAId: 'node-4', nodeBId: 'node-6' },
+    { id: 'rail-7', label: 'R7', nodeAId: 'node-1', nodeBId: 'node-4' },
+    { id: 'rail-8', label: 'R8', nodeAId: 'node-3', nodeBId: 'node-6' },
+  ],
 });
 
 /**
@@ -97,8 +113,8 @@ export function getLevelDefinition(levelId = SYMMETRY_CHAMBER_LEVEL.id) {
         points: SYMMETRY_CHAMBER_LEVEL.symmetry.points.map((pt) => ({ ...pt })),
         shards: SYMMETRY_CHAMBER_LEVEL.symmetry.shards.map((shard) => ({ ...shard })),
       },
-      nodes: [...SYMMETRY_CHAMBER_LEVEL.nodes],
-      rails: [...SYMMETRY_CHAMBER_LEVEL.rails],
+      nodes: SYMMETRY_CHAMBER_LEVEL.nodes.map((node) => ({ ...node })),
+      rails: SYMMETRY_CHAMBER_LEVEL.rails.map((rail) => ({ ...rail })),
     };
   }
   return getLevelDefinition(SYMMETRY_CHAMBER_LEVEL.id);

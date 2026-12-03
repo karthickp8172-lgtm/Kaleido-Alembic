@@ -35,6 +35,7 @@ export class InputManager {
     };
 
     this._pendingClick = null;
+    this._pendingPointerUp = null;
     this._keysDown = new Set();
     this._keysJustPressed = new Set();
     this._preventScroll = true;
@@ -113,7 +114,9 @@ export class InputManager {
     if (event.button !== 0) {
       return;
     }
+    const pos = this.clientToLogical(event.clientX, event.clientY);
     this.pointer.isDown = false;
+    this._pendingPointerUp = { x: pos.x, y: pos.y };
   }
 
   _handlePointerLeave() {
@@ -175,11 +178,22 @@ export class InputManager {
   }
 
   /**
+   * Consumes the queued primary pointer release for this frame, if any.
+   * @returns {{ x: number, y: number } | null}
+   */
+  consumePointerUp() {
+    const up = this._pendingPointerUp;
+    this._pendingPointerUp = null;
+    return up;
+  }
+
+  /**
    * Clears single-frame transient flags at the end of an update tick.
    */
   endFrame() {
     this._keysJustPressed.clear();
     this._pendingClick = null;
+    this._pendingPointerUp = null;
   }
 
   /**

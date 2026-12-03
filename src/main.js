@@ -21,6 +21,7 @@ function bootstrap() {
     let game = null;
     ui = new UIManager({
       onPlay: () => game?.enterGame(),
+      onReset: () => game?.enterGame(),
       onOpenHelp: () => game?.openHelp(),
       onCloseHelp: () => game?.closeHelp(),
       onReturnToMenu: () => game?.returnToMenu(),

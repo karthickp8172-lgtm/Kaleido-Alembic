@@ -25,13 +25,15 @@ export class UIManager {
 
       btnPlay: document.getElementById('btn-play'),
       btnHelp: document.getElementById('btn-help'),
+      btnHudReset: document.getElementById('btn-hud-reset'),
       btnHudHelp: document.getElementById('btn-hud-help'),
       btnHudMenu: document.getElementById('btn-hud-menu'),
       btnHelpBack: document.getElementById('btn-help-back'),
       btnHelpCloseIcon: document.getElementById('btn-help-close-icon'),
 
       hudSelectionStatus: document.getElementById('hud-selection-status'),
-      hudInteractionCount: document.getElementById('hud-interaction-count'),
+      hudAlignmentPercent: document.getElementById('hud-alignment-percent'),
+      hudAxisAngle: document.getElementById('hud-axis-angle'),
       hudPhaseLabel: document.getElementById('hud-phase-label'),
     };
 
@@ -46,6 +48,7 @@ export class UIManager {
       'gameHud',
       'btnPlay',
       'btnHelp',
+      'btnHudReset',
       'btnHudHelp',
       'btnHudMenu',
       'btnHelpBack',
@@ -66,6 +69,10 @@ export class UIManager {
 
     this.elements.btnHelp.addEventListener('click', () => {
       this.callbacks.onOpenHelp?.();
+    });
+
+    this.elements.btnHudReset.addEventListener('click', () => {
+      this.callbacks.onReset?.();
     });
 
     this.elements.btnHudHelp.addEventListener('click', () => {
@@ -113,16 +120,35 @@ export class UIManager {
 
   /**
    * Updates in-game HUD telemetry safely.
-   * @param {{ isSelected: boolean, interactionCount: number, levelTitle: string }} telemetry
+   * @param {object} telemetry
+   * @param {string} telemetry.selectionLabel
+   * @param {boolean} telemetry.selectionHighlight
+   * @param {number} telemetry.alignmentPercent
+   * @param {boolean} telemetry.isNetworkAligned
+   * @param {number} telemetry.axisDegrees
+   * @param {string} telemetry.levelTitle
    */
-  updateHud({ isSelected, interactionCount, levelTitle }) {
+  updateHud({
+    selectionLabel,
+    selectionHighlight,
+    alignmentPercent,
+    isNetworkAligned,
+    axisDegrees,
+    levelTitle,
+  }) {
     if (this.elements.hudSelectionStatus) {
-      this.elements.hudSelectionStatus.textContent = isSelected ? 'Selected' : 'Dormant';
-      this.elements.hudSelectionStatus.classList.toggle('is-selected', isSelected);
+      this.elements.hudSelectionStatus.textContent = selectionLabel ?? 'None';
+      this.elements.hudSelectionStatus.classList.toggle('is-selected', Boolean(selectionHighlight));
     }
 
-    if (this.elements.hudInteractionCount) {
-      this.elements.hudInteractionCount.textContent = String(interactionCount);
+    if (this.elements.hudAlignmentPercent) {
+      this.elements.hudAlignmentPercent.textContent = `${alignmentPercent ?? 0}%`;
+      this.elements.hudAlignmentPercent.classList.toggle('is-selected', Boolean(isNetworkAligned));
+    }
+
+    if (this.elements.hudAxisAngle) {
+      this.elements.hudAxisAngle.textContent = `${axisDegrees ?? 0}°`;
+      this.elements.hudAxisAngle.classList.toggle('is-selected', axisDegrees === 0);
     }
 
     if (this.elements.hudPhaseLabel && levelTitle) {

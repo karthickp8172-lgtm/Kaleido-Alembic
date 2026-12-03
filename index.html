@@ -24,22 +24,29 @@
           <img src="./assets/emblem.svg" alt="" class="hud-emblem" />
           <div class="hud-titles">
             <span class="hud-title">Kaleido Alembic</span>
-            <span id="hud-phase-label" class="hud-subtitle">Chamber 00 · Foundation Vessel</span>
+            <span id="hud-phase-label" class="hud-subtitle">Chamber 01 · Symmetry-Shard Lattice</span>
           </div>
         </div>
 
         <div class="hud-cluster hud-telemetry">
           <div class="telemetry-pill">
-            <span class="telemetry-label">Vessel State</span>
-            <span id="hud-selection-status" class="telemetry-value">Dormant</span>
+            <span class="telemetry-label">Active</span>
+            <span id="hud-selection-status" class="telemetry-value">None</span>
           </div>
           <div class="telemetry-pill">
-            <span class="telemetry-label">Resonance</span>
-            <span id="hud-interaction-count" class="telemetry-value">0</span>
+            <span class="telemetry-label">Alignment</span>
+            <span id="hud-alignment-percent" class="telemetry-value">0%</span>
+          </div>
+          <div class="telemetry-pill">
+            <span class="telemetry-label">Axis</span>
+            <span id="hud-axis-angle" class="telemetry-value">135°</span>
           </div>
         </div>
 
         <div class="hud-cluster hud-actions">
+          <button id="btn-hud-reset" type="button" class="btn btn-ghost btn-sm">
+            Reset
+          </button>
           <button id="btn-hud-help" type="button" class="btn btn-ghost btn-sm">
             Controls
           </button>
@@ -51,7 +58,7 @@
 
       <!-- In-Game Bottom Hint Bar -->
       <footer id="game-hint-bar" class="game-hint-bar is-hidden">
-        <span>Click the central Alembic vessel or press <kbd>Space</kbd> / <kbd>Enter</kbd> to toggle resonance · <kbd>Esc</kbd> for Menu</span>
+        <span>Click &amp; drag shards to symmetry points · <kbd>Arrows</kbd> fine-tune · <kbd>R</kbd> rotate axis · <kbd>Esc</kbd> menu</span>
       </footer>
 
       <!-- Main Menu Overlay -->
@@ -79,7 +86,7 @@
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 01 · Foundation Build</span>
+            <span class="version-badge">Phase 02 · Symmetry-Shard Network</span>
           </div>
         </div>
       </main>
@@ -109,12 +116,12 @@
                 <h3>Mouse Controls</h3>
                 <ul class="control-list">
                   <li>
-                    <span class="control-key">Hover</span>
-                    <span class="control-desc">Inspect the central Alembic vessel and reveal resonance highlights.</span>
+                    <span class="control-key">Left Click</span>
+                    <span class="control-desc">Select a glowing symmetry shard or the central Alembic vessel.</span>
                   </li>
                   <li>
-                    <span class="control-key">Left Click</span>
-                    <span class="control-desc">Select or deselect the Alembic vessel. Clicking open chamber space clears selection.</span>
+                    <span class="control-key">Click &amp; Drag</span>
+                    <span class="control-desc">Move the selected shard toward designated symmetry points to snap it into place.</span>
                   </li>
                 </ul>
               </article>
@@ -123,12 +130,12 @@
                 <h3>Keyboard Controls</h3>
                 <ul class="control-list">
                   <li>
-                    <span class="control-key"><kbd>Space</kbd> / <kbd>Enter</kbd></span>
-                    <span class="control-desc">Toggle selection on the active Alembic vessel.</span>
+                    <span class="control-key"><kbd>Arrow Keys</kbd> (+ <kbd>Shift</kbd>)</span>
+                    <span class="control-desc">Fine-tune the position of the selected shard (<kbd>Shift</kbd> for micro-precision).</span>
                   </li>
                   <li>
-                    <span class="control-key"><kbd>Arrow Keys</kbd> / <kbd>WASD</kbd></span>
-                    <span class="control-desc">Reserved for shard &amp; node navigation (page scrolling is locked during play).</span>
+                    <span class="control-key"><kbd>R</kbd> (+ <kbd>Shift</kbd>)</span>
+                    <span class="control-desc">Rotate the symmetry axis around the Alembic (<kbd>Shift+R</kbd> reverses direction).</span>
                   </li>
                   <li>
                     <span class="control-key"><kbd>H</kbd></span>
@@ -143,11 +150,10 @@
             </div>
 
             <article class="help-panel help-lore">
-              <h3>About the Alembic Network</h3>
+              <h3>Symmetry-Shard Alignment</h3>
               <p>
-                In upcoming phases, you will route luminous essence through stained-glass rose windows,
-                balance thermal pressure across symmetry-shard networks, and prevent volatile node collisions.
-                In this Phase 01 foundation, explore the animated sanctuary and test vessel selection.
+                Position all six stained-glass shards onto the designated symmetry sockets around the central Alembic,
+                then rotate the symmetry axis with <kbd>R</kbd> until it locks vertically at 0° to reach 100% harmonic alignment.
               </p>
             </article>
           </div>

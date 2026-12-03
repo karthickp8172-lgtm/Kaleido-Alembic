@@ -5,8 +5,10 @@ import {
   GAME_STATES,
   PALETTE,
   AMBIENT_CONFIG,
+  SYMMETRY_CONFIG,
 } from './config.js';
 import { Alembic } from './alembic.js';
+import { SymmetryNetwork } from './shards.js';
 import { PlayerState } from './player.js';
 import { NodeRegistry } from './nodes.js';
 import { RailNetwork } from './rails.js';
@@ -65,6 +67,7 @@ export class Game {
     this._lastTimestamp = null;
 
     this.particles = createAmbientParticles(AMBIENT_CONFIG.particleCount);
+    this.burstParticles = [];
     this.player = new PlayerState();
     this.nodes = new NodeRegistry();
     this.rails = new RailNetwork();
@@ -72,6 +75,7 @@ export class Game {
 
     this.level = getLevelDefinition();
     this.alembic = new Alembic(this.level.alembic);
+    this.symmetryNetwork = this._createSymmetryNetwork(this.level);
 
     this._onLoopFrame = this._loop.bind(this);
     this._onResize = this._handleResize.bind(this);
@@ -79,6 +83,18 @@ export class Game {
 
     this._bindResizeListeners();
     this._syncUI();
+  }
+
+  _createSymmetryNetwork(level) {
+    return new SymmetryNetwork({
+      centerX: level.alembic.x,
+      centerY: level.alembic.y,
+      initialAxisAngle: level.symmetry.initialAxisAngle,
+      axisStepRadians: level.symmetry.axisStepRadians,
+      snapRadius: level.symmetry.snapRadius,
+      symmetryPoints: level.symmetry.points,
+      shards: level.symmetry.shards,
+    });
   }
 
   _bindResizeListeners() {
@@ -118,11 +134,13 @@ export class Game {
   }
 
   /**
-   * Enters the placeholder game chamber from the menu.
+   * Enters the active symmetry-shard chamber from the menu (or resets it).
    */
   enterGame() {
     this.level = getLevelDefinition();
     this.alembic = new Alembic(this.level.alembic);
+    this.symmetryNetwork = this._createSymmetryNetwork(this.level);
+    this.burstParticles = [];
     this.player.reset();
     this.nodes.clear();
     this.rails.clear();
@@ -140,6 +158,7 @@ export class Game {
    * Returns to the Main Menu.
    */
   returnToMenu() {
+    this.symmetryNetwork.endDrag();
     this.state = GAME_STATES.MENU;
     this.returnStateFromHelp = GAME_STATES.MENU;
     this.canvas.style.cursor = 'default';
@@ -150,6 +169,7 @@ export class Game {
    * Opens the Controls / Help modal while remembering the prior screen.
    */
   openHelp() {
+    this.symmetryNetwork.endDrag();
     if (this.state !== GAME_STATES.HELP) {
       this.returnStateFromHelp = this.state;
     }
@@ -172,10 +192,29 @@ export class Game {
   }
 
   _syncUI() {
+    const selectedShard = this.symmetryNetwork.getSelectedShard();
+    let selectionLabel = 'None';
+    let selectionHighlight = false;
+
+    if (selectedShard) {
+      selectionLabel = selectedShard.isAligned
+        ? `Shard ${selectedShard.label} · Aligned`
+        : selectedShard.snappedPointId
+          ? `Shard ${selectedShard.label} · Snapped`
+          : `Shard ${selectedShard.label}`;
+      selectionHighlight = true;
+    } else if (this.alembic.isSelected) {
+      selectionLabel = 'Alembic Core';
+      selectionHighlight = true;
+    }
+
     this.ui.syncState(this.state, this.returnStateFromHelp);
     this.ui.updateHud({
-      isSelected: this.alembic.isSelected,
-      interactionCount: this.player.interactionCount,
+      selectionLabel,
+      selectionHighlight,
+      alignmentPercent: this.symmetryNetwork.alignmentPercent,
+      isNetworkAligned: this.symmetryNetwork.isNetworkAligned,
+      axisDegrees: this.symmetryNetwork.getAxisDegrees(),
       levelTitle: this.level.title,
     });
   }
@@ -210,6 +249,7 @@ export class Game {
   update(dt) {
     this.elapsedTime += dt;
     this._updateAmbientParticles(dt);
+    this._updateBurstParticles(dt);
     this._handleGlobalShortcuts();
 
     if (this.state === GAME_STATES.PLAYING) {
@@ -239,42 +279,148 @@ export class Game {
   }
 
   _updatePlayingState(dt) {
+    const prevAlignment = this.symmetryNetwork.alignmentPercent;
+    const prevAxis = this.symmetryNetwork.getAxisDegrees();
+
     const pointer = this.input.pointer;
     this.player.setCursor(pointer.x, pointer.y);
 
-    const hovered = pointer.inside && this.alembic.containsPoint(pointer.x, pointer.y);
-    this.alembic.setHovered(hovered);
-    this.canvas.style.cursor = hovered ? 'pointer' : 'default';
+    const hoveredShard = this.symmetryNetwork.updateHover(pointer.x, pointer.y, pointer.inside);
+    const hoveredAlembic =
+      !hoveredShard && pointer.inside && this.alembic.containsPoint(pointer.x, pointer.y);
+    this.alembic.setHovered(hoveredAlembic);
 
-    // Mouse click interaction on the Alembic vessel
+    // Mouse down: select & begin dragging shard, toggle central Alembic, or deselect
     const click = this.input.consumeClick();
     if (click) {
-      if (this.alembic.containsPoint(click.x, click.y)) {
+      const clickedShard = this.symmetryNetwork.getShardAt(click.x, click.y);
+      if (clickedShard) {
+        this.alembic.setSelected(false);
+        this.symmetryNetwork.beginDrag(clickedShard.id, click.x, click.y);
+        this.player.setSelectedEntity(clickedShard.id);
+        this.player.recordInteraction();
+      } else if (this.alembic.containsPoint(click.x, click.y)) {
+        this.symmetryNetwork.deselectAll();
+        const selected = this.alembic.toggleSelected();
+        this.player.setSelectedEntity(selected ? this.alembic.id : null);
+        this.player.recordInteraction();
+      } else {
+        this.symmetryNetwork.deselectAll();
+        this.alembic.setSelected(false);
+        this.player.setSelectedEntity(null);
+      }
+      this._syncUI();
+    }
+
+    // Active drag tracking
+    if (pointer.isDown && this.symmetryNetwork.draggingShardId) {
+      this.symmetryNetwork.dragTo(pointer.x, pointer.y);
+    }
+
+    // Pointer release or blur ends drag and checks snap-to-symmetry
+    const pointerUp = this.input.consumePointerUp();
+    if (pointerUp || (!pointer.isDown && this.symmetryNetwork.draggingShardId)) {
+      this.symmetryNetwork.endDrag();
+      this._syncUI();
+    }
+
+    // Cursor styling
+    if (this.symmetryNetwork.draggingShardId) {
+      this.canvas.style.cursor = 'grabbing';
+    } else if (hoveredShard) {
+      this.canvas.style.cursor = 'grab';
+    } else if (hoveredAlembic) {
+      this.canvas.style.cursor = 'pointer';
+    } else {
+      this.canvas.style.cursor = 'default';
+    }
+
+    // Arrow keys: fine adjustment of the currently selected shard
+    const dirX =
+      (this.input.isKeyDown('ArrowRight') ? 1 : 0) -
+      (this.input.isKeyDown('ArrowLeft') ? 1 : 0);
+    const dirY =
+      (this.input.isKeyDown('ArrowDown') ? 1 : 0) -
+      (this.input.isKeyDown('ArrowUp') ? 1 : 0);
+    const fineSpeed =
+      this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight')
+        ? SYMMETRY_CONFIG.fineAdjustSlowSpeed
+        : SYMMETRY_CONFIG.fineAdjustSpeed;
+    this.symmetryNetwork.nudgeSelected(dirX, dirY, dt, fineSpeed);
+
+    // R key: rotate symmetry axis (Shift+R rotates counter-clockwise)
+    if (this.input.wasKeyPressed('KeyR')) {
+      const reverse = this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
+      const delta = reverse ? -SYMMETRY_CONFIG.axisStepRadians : SYMMETRY_CONFIG.axisStepRadians;
+      this.symmetryNetwork.rotateAxis(delta);
+      this.player.recordInteraction();
+    }
+
+    // Space / Enter toggles central Alembic when no shard is selected and focus isn't on a button
+    const activeTag = document.activeElement?.tagName;
+    const isButtonFocused = activeTag === 'BUTTON' || activeTag === 'A';
+    if (!isButtonFocused && !this.symmetryNetwork.getSelectedShard()) {
+      if (this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter')) {
         const selected = this.alembic.toggleSelected();
         this.player.setSelectedEntity(selected ? this.alembic.id : null);
         this.player.recordInteraction();
         this._syncUI();
-      } else if (this.alembic.isSelected) {
-        this.alembic.setSelected(false);
-        this.player.setSelectedEntity(null);
-        this._syncUI();
       }
     }
 
-    // Keyboard toggle support when focus is on the canvas (not on a HUD button)
-    const activeTag = document.activeElement?.tagName;
-    const isButtonFocused = activeTag === 'BUTTON' || activeTag === 'A';
-    if (!isButtonFocused && (this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter'))) {
-      const selected = this.alembic.toggleSelected();
-      this.player.setSelectedEntity(selected ? this.alembic.id : null);
-      this.player.recordInteraction();
-      this._syncUI();
-    }
-
+    // Central Alembic automatically resonates when full network symmetry is achieved
     this.alembic.update(dt);
+    this.symmetryNetwork.update(dt);
     this.nodes.update(dt);
     this.rails.update(dt);
     this.heat.update(dt);
+
+    // Spawn subtle burst particles for shard/axis feedback
+    for (const effect of this.symmetryNetwork.consumeEffects()) {
+      this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+    }
+
+    if (
+      this.symmetryNetwork.alignmentPercent !== prevAlignment ||
+      this.symmetryNetwork.getAxisDegrees() !== prevAxis
+    ) {
+      this._syncUI();
+    }
+  }
+
+  _spawnBurst(type, x, y, color) {
+    const count = type === 'complete' ? 28 : type === 'snap' ? 14 : type === 'axis' ? 10 : 8;
+    const speedBase = type === 'complete' ? 120 : type === 'snap' ? 75 : 48;
+
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i * Math.PI * 2) / count + (Math.random() - 0.5) * 0.4;
+      const speed = speedBase * (0.45 + Math.random() * 0.75);
+      this.burstParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0,
+        maxLife: type === 'complete' ? 0.95 : 0.55,
+        radius: type === 'complete' ? 2.8 : 2.1,
+        color,
+      });
+    }
+  }
+
+  _updateBurstParticles(dt) {
+    for (let i = this.burstParticles.length - 1; i >= 0; i -= 1) {
+      const p = this.burstParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.burstParticles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-3.2 * dt);
+      p.vy *= Math.exp(-3.2 * dt);
+    }
   }
 
   _updateAmbientParticles(dt) {
@@ -302,7 +448,9 @@ export class Game {
       state: this.state,
       elapsedTime: this.elapsedTime,
       particles: this.particles,
+      burstParticles: this.burstParticles,
       alembic: this.alembic,
+      symmetryNetwork: this.symmetryNetwork,
       player: this.player,
       nodes: this.nodes.getAll(),
       rails: this.rails.getAll(),

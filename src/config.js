@@ -49,3 +49,12 @@ export const ALEMBIC_DEFAULTS = Object.freeze({
   radius: 56,
   label: 'Primary Alembic',
 });
+
+export const SYMMETRY_CONFIG = Object.freeze({
+  snapRadius: 34,
+  axisStepRadians: Math.PI / 12,
+  initialAxisAngle: -Math.PI / 4,
+  fineAdjustSpeed: 135,
+  fineAdjustSlowSpeed: 55,
+  axisLength: 270,
+});

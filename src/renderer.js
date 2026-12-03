@@ -4,6 +4,7 @@ import {
   PALETTE,
   AMBIENT_CONFIG,
   GAME_STATES,
+  SYMMETRY_CONFIG,
 } from './config.js';
 
 /**
@@ -70,10 +71,13 @@ export class Renderer {
     this._drawRoseWindow(ctx, scene.elapsedTime, scene.state === GAME_STATES.PLAYING);
     this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime);
 
-    if (scene.state === GAME_STATES.PLAYING) {
-      this._drawChamberGuides(ctx, scene.alembic);
-      this._drawAlembic(ctx, scene.alembic, scene.elapsedTime);
-      this._drawFoundationStatus(ctx, scene.alembic, scene.player);
+    if (scene.state === GAME_STATES.PLAYING && scene.symmetryNetwork) {
+      this._drawSymmetryLattice(ctx, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawSymmetryAxis(ctx, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawAlembic(ctx, scene.alembic, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawAlignmentIndicator(ctx, scene.alembic, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawSymmetryShards(ctx, scene.symmetryNetwork, scene.elapsedTime);
+      this._drawBurstParticles(ctx, scene.burstParticles ?? []);
     }
 
     ctx.restore();
@@ -111,7 +115,6 @@ export class Renderer {
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Subtle gothic cathedral framing rings
     ctx.strokeStyle = 'rgba(255, 209, 102, 0.18)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -124,7 +127,6 @@ export class Renderer {
     ctx.arc(0, 0, outerR + 8, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Outer stained-glass petal ring
     const glassColors = [
       'rgba(79, 240, 255, 0.11)',
       'rgba(157, 78, 221, 0.12)',
@@ -141,7 +143,6 @@ export class Renderer {
       ctx.save();
       ctx.rotate(angle);
 
-      // Petal pane
       ctx.beginPath();
       ctx.moveTo(innerR * 0.72, 0);
       ctx.quadraticCurveTo(
@@ -164,7 +165,6 @@ export class Renderer {
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      // Jewel node at outer petal tip
       ctx.beginPath();
       ctx.arc(outerR - 14, 0, 3.2, 0, Math.PI * 2);
       ctx.fillStyle = i % 2 === 0 ? 'rgba(79, 240, 255, 0.55)' : 'rgba(255, 78, 205, 0.5)';
@@ -174,7 +174,6 @@ export class Renderer {
     }
     ctx.restore();
 
-    // Counter-rotating inner star filigree
     ctx.save();
     ctx.rotate(-rot * 1.4);
     const starPoints = 8;
@@ -218,52 +217,226 @@ export class Renderer {
     }
   }
 
-  _drawChamberGuides(ctx, alembic) {
+  _drawSymmetryLattice(ctx, network, elapsedTime) {
+    const points = network.symmetryPoints;
+    const selectedShard = network.getSelectedShard();
+    const previewId = selectedShard?.previewPointId ?? null;
+
     ctx.save();
-    ctx.translate(alembic.x, alembic.y);
 
-    // Subtle orthogonal & diagonal symmetry axes anticipating future shard rails
-    ctx.strokeStyle = 'rgba(138, 164, 255, 0.09)';
-    ctx.setLineDash([6, 10]);
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 4; i += 1) {
-      const angle = (i * Math.PI) / 4;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(angle) * -260, Math.sin(angle) * -260);
-      ctx.lineTo(Math.cos(angle) * 260, Math.sin(angle) * 260);
-      ctx.stroke();
+    // Subtle hexagonal perimeter connecting designated symmetry points
+    if (points.length >= 6) {
+      const orderedIds = [
+        'sp-top-left',
+        'sp-top-right',
+        'sp-mid-right',
+        'sp-bot-right',
+        'sp-bot-left',
+        'sp-mid-left',
+      ];
+      const ordered = orderedIds
+        .map((id) => points.find((pt) => pt.id === id))
+        .filter(Boolean);
+
+      if (ordered.length === 6) {
+        ctx.beginPath();
+        ordered.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.strokeStyle = network.isNetworkAligned
+          ? 'rgba(255, 209, 102, 0.45)'
+          : 'rgba(138, 164, 255, 0.16)';
+        ctx.lineWidth = network.isNetworkAligned ? 2 : 1.2;
+        ctx.stroke();
+      }
     }
-    ctx.setLineDash([]);
 
-    // Placeholder socket rings around the central alembic for future nodes/rails
-    const socketRadius = 195;
-    for (let i = 0; i < 6; i += 1) {
-      const angle = (i * Math.PI) / 3 - Math.PI / 2;
-      const sx = Math.cos(angle) * socketRadius;
-      const sy = Math.sin(angle) * socketRadius;
+    // Mirror-pair beams & spoke conduits to central Alembic
+    const drawnPairs = new Set();
+    for (const pt of points) {
+      // Spoke toward central Alembic
+      ctx.beginPath();
+      ctx.moveTo(network.centerX, network.centerY);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.strokeStyle = pt.occupiedBy
+        ? 'rgba(79, 240, 255, 0.28)'
+        : 'rgba(138, 164, 255, 0.1)';
+      ctx.lineWidth = pt.occupiedBy ? 1.6 : 1;
+      ctx.setLineDash(pt.occupiedBy ? [] : [5, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Horizontal mirror bridge between symmetry pairs
+      if (pt.pairId && !drawnPairs.has(pt.pairId)) {
+        drawnPairs.add(pt.id);
+        const partner = points.find((p) => p.id === pt.pairId);
+        if (partner) {
+          const bothOccupied = pt.occupiedBy !== null && partner.occupiedBy !== null;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(partner.x, partner.y);
+          if (bothOccupied && network.axisAligned) {
+            ctx.strokeStyle = 'rgba(255, 209, 102, 0.52)';
+            ctx.lineWidth = 2;
+          } else if (bothOccupied) {
+            ctx.strokeStyle = 'rgba(79, 240, 255, 0.34)';
+            ctx.lineWidth = 1.5;
+          } else {
+            ctx.strokeStyle = 'rgba(157, 78, 221, 0.14)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 8]);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    }
+
+    // Magnetic snap tether from active shard to preview point
+    if (selectedShard && previewId) {
+      const targetPt = points.find((pt) => pt.id === previewId);
+      if (targetPt) {
+        ctx.beginPath();
+        ctx.moveTo(selectedShard.x, selectedShard.y);
+        ctx.lineTo(targetPt.x, targetPt.y);
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Designated symmetry point sockets
+    for (const pt of points) {
+      const isOccupied = pt.occupiedBy !== null;
+      const isPreview = previewId === pt.id;
+      const pulse = 0.88 + 0.12 * Math.sin(elapsedTime * 3.5);
+      const ringR = isPreview ? 22 * pulse : isOccupied ? 17 : 15;
+
+      // Subtle outer snap-zone hint while dragging/nudging
+      if (selectedShard && !isOccupied) {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, network.snapRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = isPreview
+          ? 'rgba(255, 209, 102, 0.45)'
+          : 'rgba(79, 240, 255, 0.1)';
+        ctx.lineWidth = isPreview ? 1.6 : 1;
+        ctx.setLineDash([4, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       ctx.beginPath();
-      ctx.arc(sx, sy, 10, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(12, 18, 42, 0.75)';
+      ctx.arc(pt.x, pt.y, ringR, 0, Math.PI * 2);
+      ctx.fillStyle = isPreview
+        ? 'rgba(255, 209, 102, 0.22)'
+        : isOccupied
+          ? 'rgba(79, 240, 255, 0.18)'
+          : 'rgba(10, 15, 34, 0.8)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 209, 102, 0.22)';
-      ctx.lineWidth = 1.2;
+
+      ctx.strokeStyle = isPreview
+        ? PALETTE.gold
+        : isOccupied
+          ? PALETTE.cyan
+          : 'rgba(255, 209, 102, 0.42)';
+      ctx.lineWidth = isPreview ? 2.4 : 1.5;
       ctx.stroke();
+
+      // Inner jewel pip
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, isPreview ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fillStyle = isPreview ? PALETTE.gold : isOccupied ? PALETTE.cyan : 'rgba(255, 209, 102, 0.55)';
+      ctx.fill();
     }
 
     ctx.restore();
   }
 
-  _drawAlembic(ctx, alembic, elapsedTime) {
+  _drawSymmetryAxis(ctx, network, elapsedTime) {
+    const { centerX, centerY, axisAngle, axisAligned } = network;
+    const halfLen = SYMMETRY_CONFIG.axisLength;
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+
+    // Subtle vertical reference plane marker (0 deg target)
+    if (!axisAligned) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.16)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, -halfLen);
+      ctx.lineTo(0, halfLen);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Small target notch at top & bottom of true symmetry plane
+      ctx.fillStyle = 'rgba(255, 209, 102, 0.35)';
+      ctx.beginPath();
+      ctx.arc(0, -halfLen - 6, 3.5, 0, Math.PI * 2);
+      ctx.arc(0, halfLen + 6, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Active rotatable symmetry axis (0 rad = vertical axis passing through top & bottom)
+    ctx.rotate(axisAngle);
+
+    const axisColor = axisAligned ? PALETTE.gold : PALETTE.magenta;
+    const axisGlow = axisAligned
+      ? 'rgba(255, 209, 102, 0.55)'
+      : 'rgba(255, 78, 205, 0.4)';
+
+    ctx.shadowColor = axisGlow;
+    ctx.shadowBlur = axisAligned ? 16 : 10;
+    ctx.strokeStyle = axisColor;
+    ctx.lineWidth = axisAligned ? 2.6 : 1.9;
+    ctx.setLineDash(axisAligned ? [] : [10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(0, -halfLen);
+    ctx.lineTo(0, halfLen);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Ornate diamond terminals on both ends of the symmetry axis
+    const tipPulse = axisAligned ? 1 + Math.sin(elapsedTime * 4) * 0.1 : 1;
+    for (const sign of [-1, 1]) {
+      ctx.save();
+      ctx.translate(0, sign * halfLen);
+      ctx.scale(tipPulse, tipPulse);
+      ctx.beginPath();
+      ctx.moveTo(0, -8 * sign);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(0, 8 * sign);
+      ctx.lineTo(-6, 0);
+      ctx.closePath();
+      ctx.fillStyle = axisAligned ? PALETTE.gold : PALETTE.magenta;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  _drawAlembic(ctx, alembic, network, elapsedTime) {
     const { x, y, radius, isSelected, isHovered, selectionPulse } = alembic;
+    const networkAligned = network.isNetworkAligned;
+    const active = isSelected || networkAligned;
 
     ctx.save();
     ctx.translate(x, y);
 
-    // Selection or hover halo
-    if (isSelected || isHovered) {
-      const haloRadius = radius + (isSelected ? 26 + Math.sin(selectionPulse * 4) * 4 : 18);
-      const haloColor = isSelected ? 'rgba(255, 209, 102, 0.34)' : 'rgba(79, 240, 255, 0.24)';
+    if (active || isHovered) {
+      const haloRadius = radius + (active ? 26 + Math.sin(selectionPulse * 4 + elapsedTime * 2) * 4 : 18);
+      const haloColor = active ? 'rgba(255, 209, 102, 0.36)' : 'rgba(79, 240, 255, 0.24)';
 
       const halo = ctx.createRadialGradient(0, 0, radius * 0.4, 0, 0, haloRadius + 16);
       halo.addColorStop(0, haloColor);
@@ -272,33 +445,22 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(0, 0, haloRadius + 16, 0, Math.PI * 2);
       ctx.fill();
-
-      // Rotating selection containment ring
-      ctx.save();
-      ctx.rotate(elapsedTime * (isSelected ? 0.9 : 0.35));
-      ctx.strokeStyle = isSelected ? PALETTE.gold : PALETTE.cyan;
-      ctx.lineWidth = isSelected ? 2.4 : 1.5;
-      ctx.setLineDash(isSelected ? [14, 8] : [6, 10]);
-      ctx.beginPath();
-      ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     }
 
     // Outer brass / gold astrolabe base ring
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(10, 15, 34, 0.88)';
+    ctx.fillStyle = 'rgba(10, 15, 34, 0.9)';
     ctx.fill();
-    ctx.strokeStyle = isSelected ? PALETTE.gold : isHovered ? PALETTE.cyan : 'rgba(255, 209, 102, 0.55)';
-    ctx.lineWidth = isSelected ? 3 : 2;
+    ctx.strokeStyle = active ? PALETTE.gold : isHovered ? PALETTE.cyan : 'rgba(255, 209, 102, 0.58)';
+    ctx.lineWidth = active ? 3 : 2;
     ctx.stroke();
 
     // Alembic flask silhouette inside the medallion
     const flaskGrad = ctx.createLinearGradient(-22, -32, 24, 34);
-    flaskGrad.addColorStop(0, isSelected ? 'rgba(79, 240, 255, 0.55)' : 'rgba(79, 240, 255, 0.3)');
-    flaskGrad.addColorStop(0.55, isSelected ? 'rgba(255, 78, 205, 0.45)' : 'rgba(157, 78, 221, 0.3)');
-    flaskGrad.addColorStop(1, 'rgba(255, 209, 102, 0.35)');
+    flaskGrad.addColorStop(0, active ? 'rgba(79, 240, 255, 0.6)' : 'rgba(79, 240, 255, 0.3)');
+    flaskGrad.addColorStop(0.55, active ? 'rgba(255, 78, 205, 0.48)' : 'rgba(157, 78, 221, 0.3)');
+    flaskGrad.addColorStop(1, 'rgba(255, 209, 102, 0.38)');
 
     ctx.beginPath();
     ctx.moveTo(-10, -32);
@@ -315,12 +477,12 @@ export class Renderer {
 
     ctx.fillStyle = flaskGrad;
     ctx.fill();
-    ctx.strokeStyle = isSelected ? '#ffffff' : PALETTE.gold;
+    ctx.strokeStyle = active ? '#ffffff' : PALETTE.gold;
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Glowing elixir diamond core
-    const coreScale = isSelected ? 1.12 + Math.sin(elapsedTime * 4) * 0.06 : 1;
+    // Glowing elixir diamond core scales slightly with alignment
+    const coreScale = 0.95 + network.alignmentRatio * 0.22 + (active ? Math.sin(elapsedTime * 4) * 0.05 : 0);
     ctx.save();
     ctx.scale(coreScale, coreScale);
     ctx.beginPath();
@@ -329,53 +491,239 @@ export class Renderer {
     ctx.lineTo(0, 24);
     ctx.lineTo(-13, 12);
     ctx.closePath();
-    ctx.fillStyle = isSelected ? PALETTE.cyan : 'rgba(79, 240, 255, 0.72)';
-    ctx.shadowColor = isSelected ? PALETTE.cyan : PALETTE.violet;
-    ctx.shadowBlur = isSelected ? 18 : 8;
+    ctx.fillStyle = networkAligned ? PALETTE.gold : PALETTE.cyan;
+    ctx.shadowColor = networkAligned ? PALETTE.gold : PALETTE.cyan;
+    ctx.shadowBlur = networkAligned ? 22 : 12;
     ctx.fill();
     ctx.restore();
-
-    // Small cardinal tick marks when selected
-    if (isSelected) {
-      for (let i = 0; i < 4; i += 1) {
-        const a = (i * Math.PI) / 2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * (radius + 10), Math.sin(a) * (radius + 10), 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = PALETTE.gold;
-        ctx.fill();
-      }
-    }
 
     ctx.restore();
   }
 
-  _drawFoundationStatus(ctx, alembic, player) {
+  _drawAlignmentIndicator(ctx, alembic, network, elapsedTime) {
+    const { x, y, radius } = alembic;
+    const gaugeRadius = radius + 14;
+    const startAngle = -Math.PI / 2;
+    const endAngle = startAngle + Math.PI * 2 * network.alignmentRatio;
+
     ctx.save();
-    ctx.font = '600 13px "Inter", "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
+    ctx.translate(x, y);
 
-    const statusText = alembic.isSelected
-      ? 'ALEMBIC SELECTED · RESONANCE ACTIVE'
-      : alembic.isHovered
-        ? 'CLICK TO SELECT ALEMBIC VESSEL'
-        : 'ALEMBIC DORMANT';
+    // Background track ring
+    ctx.beginPath();
+    ctx.arc(0, 0, gaugeRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(138, 164, 255, 0.18)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
 
-    ctx.fillStyle = alembic.isSelected
-      ? PALETTE.gold
-      : alembic.isHovered
-        ? PALETTE.cyan
-        : PALETTE.textMuted;
+    // Active alignment progress arc
+    if (network.alignmentRatio > 0.005) {
+      ctx.beginPath();
+      ctx.arc(0, 0, gaugeRadius, startAngle, endAngle);
+      ctx.strokeStyle = network.isNetworkAligned ? PALETTE.gold : PALETTE.cyan;
+      ctx.shadowColor = network.isNetworkAligned ? PALETTE.gold : PALETTE.cyan;
+      ctx.shadowBlur = network.isNetworkAligned ? 14 : 8;
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
 
-    ctx.fillText(statusText, alembic.x, alembic.y + alembic.radius + 54);
-
-    // Subtle telemetry line showing logical coordinates & player focus count
-    ctx.font = '500 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = 'rgba(180, 192, 224, 0.65)';
-    ctx.fillText(
-      `POS (${Math.round(alembic.x)}, ${Math.round(alembic.y)}) · INTERACTIONS ${player.interactionCount}`,
-      alembic.x,
-      alembic.y + alembic.radius + 74
-    );
     ctx.restore();
+
+    // Crisp on-canvas alignment percentage & axis indicator below the lattice
+    ctx.save();
+    ctx.textAlign = 'center';
+    const readoutY = y + 258;
+
+    ctx.font = '700 14px "Inter", "Segoe UI", system-ui, sans-serif';
+    if (network.isNetworkAligned) {
+      const shimmer = 0.85 + 0.15 * Math.sin(elapsedTime * 5);
+      ctx.globalAlpha = shimmer;
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillText(
+        `SYMMETRY HARMONIZED · ${network.alignmentPercent}%`,
+        x,
+        readoutY
+      );
+    } else {
+      ctx.fillStyle = PALETTE.cyan;
+      ctx.fillText(
+        `ALIGNMENT ${network.alignmentPercent}% · SHARDS ${network.snappedCount}/${network.shards.length}`,
+        x,
+        readoutY
+      );
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.font = '500 11px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = network.axisAligned ? PALETTE.gold : 'rgba(180, 192, 224, 0.78)';
+    const axisLabel = network.axisAligned
+      ? `SYMMETRY AXIS ${network.getAxisDegrees()}° · LOCKED`
+      : `SYMMETRY AXIS ${network.getAxisDegrees()}° · PRESS R TO ROTATE`;
+    ctx.fillText(axisLabel, x, readoutY + 18);
+
+    ctx.restore();
+  }
+
+  _drawSymmetryShards(ctx, network, elapsedTime) {
+    for (const shard of network.shards) {
+      // Aligned filament connecting shard to the central Alembic
+      if (shard.isAligned) {
+        ctx.save();
+        const beamGrad = ctx.createLinearGradient(network.centerX, network.centerY, shard.x, shard.y);
+        beamGrad.addColorStop(0, 'rgba(255, 209, 102, 0.45)');
+        beamGrad.addColorStop(1, shard.color);
+        ctx.strokeStyle = beamGrad;
+        ctx.globalAlpha = 0.45 + 0.15 * Math.sin(elapsedTime * 4 + shard.alignPulse);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(network.centerX, network.centerY);
+        ctx.lineTo(shard.x, shard.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      this._drawSingleShard(ctx, shard, elapsedTime);
+    }
+  }
+
+  _drawSingleShard(ctx, shard, elapsedTime) {
+    const {
+      x,
+      y,
+      radius,
+      color,
+      facets,
+      rotation,
+      isSelected,
+      isHovered,
+      isMoving,
+      isDragging,
+      isAligned,
+      snappedPointId,
+      selectionPulse,
+      moveGlow,
+    } = shard;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    const scale = isDragging ? 1.1 : isHovered ? 1.05 : 1;
+    ctx.scale(scale, scale);
+
+    // Outer ambient glow for aligned / moving / selected states
+    if (isAligned || isSelected || isHovered || moveGlow > 0.05) {
+      const auraR = radius + 18 + (isAligned ? Math.sin(elapsedTime * 4) * 3 : 0);
+      const auraColor = isAligned
+        ? 'rgba(255, 209, 102, 0.38)'
+        : isSelected
+          ? 'rgba(79, 240, 255, 0.34)'
+          : 'rgba(157, 78, 221, 0.24)';
+
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraR);
+      aura.addColorStop(0, auraColor);
+      aura.addColorStop(1, 'rgba(5, 7, 17, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rotating selection halo
+    if (isSelected) {
+      ctx.save();
+      ctx.rotate(selectionPulse * 1.4);
+      ctx.strokeStyle = isDragging ? '#ffffff' : PALETTE.gold;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Moving motion ring
+    if (isMoving || moveGlow > 0.08) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.25, moveGlow * 0.75);
+      ctx.strokeStyle = PALETTE.cyan;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 6 + moveGlow * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crystal stained-glass polygon body
+    ctx.save();
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    const sides = facets === 6 ? 6 : 4;
+    for (let i = 0; i < sides; i += 1) {
+      const a = (i * Math.PI * 2) / sides - Math.PI / 2;
+      const r = i % 2 === 0 ? radius : radius * (sides === 4 ? 0.76 : 0.88);
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = color;
+    ctx.globalAlpha = isAligned ? 0.42 : isSelected ? 0.36 : 0.26;
+    ctx.fill();
+
+    // Glowing outline
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = isAligned ? PALETTE.gold : color;
+    ctx.shadowBlur = isAligned ? 16 : isSelected ? 14 : 8;
+    ctx.strokeStyle = isAligned ? PALETTE.gold : isSelected || isHovered ? '#ffffff' : color;
+    ctx.lineWidth = isAligned || isSelected ? 2.4 : 1.8;
+    ctx.stroke();
+
+    // Inner stained-glass leaded facet ribs
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < sides; i += 1) {
+      const a = (i * Math.PI * 2) / sides - Math.PI / 2;
+      const r = i % 2 === 0 ? radius : radius * (sides === 4 ? 0.76 : 0.88);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.stroke();
+
+    // Inner luminous core jewel
+    ctx.beginPath();
+    ctx.arc(0, 0, snappedPointId ? 5.2 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = isAligned ? PALETTE.gold : '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    // Shard Roman numeral label
+    ctx.font = '700 10px "JetBrains Mono", Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isAligned ? PALETTE.gold : '#f4f7ff';
+    ctx.fillText(shard.label, 0, radius + 16);
+
+    ctx.restore();
+  }
+
+  _drawBurstParticles(ctx, burstParticles) {
+    for (const p of burstParticles) {
+      const progress = p.life / p.maxLife;
+      const alpha = Math.max(0, 1 - progress);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (1 - progress * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 }

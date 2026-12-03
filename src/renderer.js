@@ -35,13 +35,25 @@ export class Renderer {
     this.scaleY = 1;
     this.dpr = 1;
 
-    const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-    bg.addColorStop(0, PALETTE.midnightDeep);
-    bg.addColorStop(0.55, PALETTE.midnightMid);
-    bg.addColorStop(1, '#04060e');
-    this._cachedBackdropGrad = bg;
+    this._cachedBackdropThemeId = null;
+    this._cachedBackdropGrad = null;
+    this._getBackdropGradient(null);
 
     this.resize();
+  }
+
+  _getBackdropGradient(theme) {
+    const themeId = theme?.id ?? 'default';
+    if (this._cachedBackdropThemeId === themeId && this._cachedBackdropGrad) {
+      return this._cachedBackdropGrad;
+    }
+    const bg = this.ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    bg.addColorStop(0, theme?.backdropTop ?? PALETTE.midnightDeep);
+    bg.addColorStop(0.55, theme?.backdropMid ?? PALETTE.midnightMid);
+    bg.addColorStop(1, theme?.backdropBottom ?? '#04060e');
+    this._cachedBackdropThemeId = themeId;
+    this._cachedBackdropGrad = bg;
+    return bg;
   }
 
   /**
@@ -84,8 +96,8 @@ export class Renderer {
       scene.state === GAME_STATES.GAME_OVER ||
       scene.state === GAME_STATES.LEVEL_COMPLETE;
 
-    this._drawMidnightBackdrop(ctx, scene.elapsedTime, reducedMotion);
-    this._drawRoseWindow(ctx, scene.elapsedTime, showChamber, reducedMotion);
+    this._drawMidnightBackdrop(ctx, scene.elapsedTime, reducedMotion, scene.theme);
+    this._drawRoseWindow(ctx, scene.elapsedTime, showChamber, reducedMotion, scene.theme);
     this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime, reducedMotion);
 
     const targets = scene.targets ?? [];
@@ -134,24 +146,29 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawMidnightBackdrop(ctx, elapsedTime, reducedMotion = false) {
-    ctx.fillStyle = this._cachedBackdropGrad;
+  _drawMidnightBackdrop(ctx, elapsedTime, reducedMotion = false, theme = null) {
+    ctx.fillStyle = this._getBackdropGradient(theme);
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
     const cx = LOGICAL_WIDTH / 2;
     const cy = LOGICAL_HEIGHT / 2;
     const pulse = reducedMotion ? 0.96 : 0.92 + Math.sin(elapsedTime * 0.6) * 0.08;
+    const stops = theme?.auraStops ?? [
+      'rgba(79, 240, 255, 0.14)',
+      'rgba(157, 78, 221, 0.12)',
+      'rgba(255, 78, 205, 0.05)',
+    ];
 
     const aura = ctx.createRadialGradient(cx, cy, 20, cx, cy, 480 * pulse);
-    aura.addColorStop(0, 'rgba(79, 240, 255, 0.14)');
-    aura.addColorStop(0.45, 'rgba(157, 78, 221, 0.12)');
-    aura.addColorStop(0.75, 'rgba(255, 78, 205, 0.05)');
+    aura.addColorStop(0, stops[0]);
+    aura.addColorStop(0.45, stops[1]);
+    aura.addColorStop(0.75, stops[2]);
     aura.addColorStop(1, 'rgba(5, 7, 17, 0)');
     ctx.fillStyle = aura;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   }
 
-  _drawRoseWindow(ctx, elapsedTime, isPlaying, reducedMotion = false) {
+  _drawRoseWindow(ctx, elapsedTime, isPlaying, reducedMotion = false, theme = null) {
     const cx = LOGICAL_WIDTH / 2;
     const cy = isPlaying ? LOGICAL_HEIGHT / 2 + 10 : LOGICAL_HEIGHT / 2;
     const petals = AMBIENT_CONFIG.roseWindowPetals;
@@ -162,19 +179,19 @@ export class Renderer {
     ctx.save();
     ctx.translate(cx, cy);
 
-    ctx.strokeStyle = 'rgba(255, 209, 102, 0.18)';
+    ctx.strokeStyle = theme?.ringOuter ?? 'rgba(255, 209, 102, 0.18)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, outerR + 24, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(79, 240, 255, 0.16)';
+    ctx.strokeStyle = theme?.ringInner ?? 'rgba(79, 240, 255, 0.16)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(0, 0, outerR + 8, 0, Math.PI * 2);
     ctx.stroke();
 
-    const glassColors = [
+    const glassColors = theme?.petalColors ?? [
       'rgba(79, 240, 255, 0.11)',
       'rgba(157, 78, 221, 0.12)',
       'rgba(255, 78, 205, 0.10)',

@@ -1,5 +1,10 @@
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from './config.js';
 import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import {
+  ACHIEVEMENT_MAP,
+  DEFAULT_GLASS_THEME_ID,
+  GLASS_THEME_MAP,
+} from './achievements.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
@@ -53,6 +58,13 @@ export function createDefaultSaveData() {
     tutorial: {
       completed: false,
       skipped: false,
+    },
+    achievements: {
+      unlockedIds: [],
+      unlockedAt: {},
+      completedClassicLevels: [],
+      completedVariationSeeds: [],
+      selectedThemeId: DEFAULT_GLASS_THEME_ID,
     },
     settings: {
       musicVolume: DEFAULT_SETTINGS.musicVolume,
@@ -147,6 +159,61 @@ function sanitizeLevelRecord(levelId, rawRecord) {
   };
 }
 
+function sanitizeAchievements(raw) {
+  if (!isPlainObject(raw)) {
+    return createDefaultSaveData().achievements;
+  }
+
+  const unlockedSet = new Set();
+  if (Array.isArray(raw.unlockedIds)) {
+    for (const id of raw.unlockedIds) {
+      if (typeof id === 'string' && ACHIEVEMENT_MAP.has(id)) {
+        unlockedSet.add(id);
+      }
+    }
+  }
+
+  const unlockedAt = {};
+  if (isPlainObject(raw.unlockedAt)) {
+    for (const id of unlockedSet) {
+      if (typeof raw.unlockedAt[id] === 'string' && raw.unlockedAt[id].length <= 40) {
+        unlockedAt[id] = raw.unlockedAt[id];
+      }
+    }
+  }
+
+  const classicSet = new Set();
+  if (Array.isArray(raw.completedClassicLevels)) {
+    for (const lvl of raw.completedClassicLevels) {
+      if (typeof lvl === 'string' && KNOWN_LEVEL_SET.has(lvl)) {
+        classicSet.add(lvl);
+      }
+    }
+  }
+
+  const seedSet = new Set();
+  if (Array.isArray(raw.completedVariationSeeds)) {
+    for (const entry of raw.completedVariationSeeds) {
+      if (typeof entry === 'string' && entry.trim().length > 0 && seedSet.size < 200) {
+        seedSet.add(entry.trim().slice(0, 48));
+      }
+    }
+  }
+
+  const selectedThemeId =
+    typeof raw.selectedThemeId === 'string' && GLASS_THEME_MAP.has(raw.selectedThemeId)
+      ? raw.selectedThemeId
+      : DEFAULT_GLASS_THEME_ID;
+
+  return {
+    unlockedIds: Array.from(unlockedSet),
+    unlockedAt,
+    completedClassicLevels: KNOWN_LEVEL_IDS.filter((id) => classicSet.has(id)),
+    completedVariationSeeds: Array.from(seedSet),
+    selectedThemeId,
+  };
+}
+
 /**
  * Validates and normalizes a loaded save payload.
  * Rejects corrupted payloads or mismatched schema versions safely.
@@ -169,6 +236,7 @@ export function validateSaveData(rawData) {
     completed: Boolean(isPlainObject(rawData.tutorial) && rawData.tutorial.completed === true),
     skipped: Boolean(isPlainObject(rawData.tutorial) && rawData.tutorial.skipped === true),
   };
+  const achievements = sanitizeAchievements(rawData.achievements);
 
   const records = {};
   const completedLevels = [];
@@ -196,6 +264,7 @@ export function validateSaveData(rawData) {
       completedLevels,
       records,
       tutorial,
+      achievements,
       settings,
       updatedAt,
     },
@@ -237,6 +306,7 @@ export class SaveManager {
       completedLevels: data.completedLevels,
       records: data.records,
       tutorial: data.tutorial,
+      achievements: data.achievements,
       settings: data.settings,
     });
   }
@@ -249,6 +319,13 @@ export class SaveManager {
         Object.entries(this._data.records).map(([id, rec]) => [id, { ...rec }])
       ),
       tutorial: { ...this._data.tutorial },
+      achievements: {
+        unlockedIds: [...this._data.achievements.unlockedIds],
+        unlockedAt: { ...this._data.achievements.unlockedAt },
+        completedClassicLevels: [...this._data.achievements.completedClassicLevels],
+        completedVariationSeeds: [...this._data.achievements.completedVariationSeeds],
+        selectedThemeId: this._data.achievements.selectedThemeId,
+      },
       settings: { ...this._data.settings },
       updatedAt: this._data.updatedAt,
     };
@@ -392,6 +469,22 @@ export class SaveManager {
 
   getTutorialStatus() {
     return { ...this._data.tutorial };
+  }
+
+  getAchievements() {
+    return {
+      unlockedIds: [...this._data.achievements.unlockedIds],
+      unlockedAt: { ...this._data.achievements.unlockedAt },
+      completedClassicLevels: [...this._data.achievements.completedClassicLevels],
+      completedVariationSeeds: [...this._data.achievements.completedVariationSeeds],
+      selectedThemeId: this._data.achievements.selectedThemeId,
+    };
+  }
+
+  updateAchievements(nextAchievements) {
+    this._data.achievements = sanitizeAchievements(nextAchievements);
+    this.save();
+    return this.getAchievements();
   }
 
   hasCompletedLevel(levelId) {

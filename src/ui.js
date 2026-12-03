@@ -15,6 +15,7 @@ export class UIManager {
     this.elements = {
       mainMenu: document.getElementById('main-menu'),
       levelSelectModal: document.getElementById('level-select-modal'),
+      achievementsModal: document.getElementById('achievements-modal'),
       settingsModal: document.getElementById('settings-modal'),
       creditsModal: document.getElementById('credits-modal'),
       helpModal: document.getElementById('help-modal'),
@@ -30,6 +31,8 @@ export class UIManager {
 
       btnPlay: document.getElementById('btn-play'),
       btnLevelSelect: document.getElementById('btn-level-select'),
+      btnAchievements: document.getElementById('btn-achievements'),
+      menuAchievementCount: document.getElementById('menu-achievement-count'),
       btnHelp: document.getElementById('btn-help'),
       btnSettings: document.getElementById('btn-settings'),
       btnCredits: document.getElementById('btn-credits'),
@@ -66,6 +69,20 @@ export class UIManager {
 
       btnCreditsClose: document.getElementById('btn-credits-close'),
       btnCreditsBack: document.getElementById('btn-credits-back'),
+
+      btnAchievementsClose: document.getElementById('btn-achievements-close'),
+      btnAchievementsBack: document.getElementById('btn-achievements-back'),
+      btnTabAchievements: document.getElementById('btn-tab-achievements'),
+      btnTabThemes: document.getElementById('btn-tab-themes'),
+      achievementsSummaryLabel: document.getElementById('achievements-summary-label'),
+      panelAchievements: document.getElementById('panel-achievements'),
+      panelThemes: document.getElementById('panel-themes'),
+
+      achievementToast: document.getElementById('achievement-toast'),
+      toastIcon: document.getElementById('toast-icon'),
+      toastTitle: document.getElementById('toast-title'),
+      toastSubtitle: document.getElementById('toast-subtitle'),
+      btnDismissToast: document.getElementById('btn-dismiss-toast'),
 
       btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
       btnHudRotateAxis: document.getElementById('btn-hud-rotate-axis'),
@@ -142,6 +159,8 @@ export class UIManager {
 
     this._hasTutorial = true;
     this._isDualTarget = false;
+    this._activeGalleryTab = 'achievements';
+    this._lastGallerySig = null;
 
     this._validateElements();
     this._bindEvents();
@@ -219,6 +238,7 @@ export class UIManager {
   _bindEvents() {
     this._bindButton(this.elements.btnPlay, () => this.callbacks.onPlay?.());
     this._bindButton(this.elements.btnLevelSelect, () => this.callbacks.onOpenLevelSelect?.());
+    this._bindButton(this.elements.btnAchievements, () => this.callbacks.onOpenAchievements?.());
     this._bindButton(this.elements.btnHelp, () => this.callbacks.onOpenHelp?.());
     this._bindButton(this.elements.btnSettings, () => this.callbacks.onOpenSettings?.());
     this._bindButton(this.elements.btnCredits, () => this.callbacks.onOpenCredits?.());
@@ -260,6 +280,27 @@ export class UIManager {
 
     this._bindButton(this.elements.btnCreditsClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnCreditsBack, () => this.callbacks.onCloseOverlay?.());
+
+    this._bindButton(this.elements.btnAchievementsClose, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnAchievementsBack, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnDismissToast, () => this.callbacks.onDismissToast?.(), true);
+
+    this._bindButton(this.elements.btnTabAchievements, () => this._setGalleryTab('achievements'));
+    this._bindButton(this.elements.btnTabThemes, () => this._setGalleryTab('themes'));
+
+    const handleTabKey = (event) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const nextTab = this._activeGalleryTab === 'achievements' ? 'themes' : 'achievements';
+        this._setGalleryTab(nextTab);
+        (nextTab === 'achievements'
+          ? this.elements.btnTabAchievements
+          : this.elements.btnTabThemes
+        )?.focus();
+      }
+    };
+    this.elements.btnTabAchievements?.addEventListener('keydown', handleTabKey);
+    this.elements.btnTabThemes?.addEventListener('keydown', handleTabKey);
 
     this._bindButton(this.elements.btnHudCycleCharge, () => this.callbacks.onCycleCharge?.(), true);
     this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.(), true);
@@ -320,6 +361,7 @@ export class UIManager {
     for (const modalEl of [
       this.elements.helpModal,
       this.elements.levelSelectModal,
+      this.elements.achievementsModal,
       this.elements.settingsModal,
       this.elements.creditsModal,
     ]) {
@@ -345,13 +387,15 @@ export class UIManager {
     const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
     const isHelp = state === GAME_STATES.HELP;
     const isLevelSelect = state === GAME_STATES.LEVEL_SELECT;
+    const isAchievements = state === GAME_STATES.ACHIEVEMENTS;
     const isSettings = state === GAME_STATES.SETTINGS;
     const isCredits = state === GAME_STATES.CREDITS;
 
     const isModalFromMenu =
-      (isHelp || isLevelSelect || isSettings || isCredits) && underlyingState === GAME_STATES.MENU;
+      (isHelp || isLevelSelect || isAchievements || isSettings || isCredits) &&
+      underlyingState === GAME_STATES.MENU;
     const isModalFromGame =
-      (isHelp || isSettings) &&
+      (isHelp || isAchievements || isSettings) &&
       (underlyingState === GAME_STATES.LEVEL_1 ||
         underlyingState === GAME_STATES.LEVEL_2 ||
         underlyingState === GAME_STATES.PAUSED ||
@@ -371,6 +415,7 @@ export class UIManager {
     this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
     this.elements.levelSelectModal.classList.toggle('is-hidden', !isLevelSelect);
+    this.elements.achievementsModal?.classList.toggle('is-hidden', !isAchievements);
     this.elements.settingsModal.classList.toggle('is-hidden', !isSettings);
     if (!isSettings) {
       this._collapseResetConfirm(true);
@@ -401,6 +446,8 @@ export class UIManager {
     progress,
     saveSummary,
     variationInfo,
+    achievementSummary,
+    activeToast,
     heatA,
     heatB,
     targetAStatus,
@@ -548,6 +595,176 @@ export class UIManager {
     if (this.elements.completeModeBadge) {
       this.elements.completeModeBadge.textContent = modeLabel;
       this.elements.completeModeBadge.classList.toggle('is-variation', isVar);
+    }
+
+    if (achievementSummary) {
+      this._syncGalleryUI(achievementSummary);
+    }
+    this._syncToastUI(activeToast);
+  }
+
+  _setGalleryTab(tab) {
+    this._activeGalleryTab = tab === 'themes' ? 'themes' : 'achievements';
+    const isAch = this._activeGalleryTab === 'achievements';
+    this.elements.btnTabAchievements?.classList.toggle('is-active', isAch);
+    this.elements.btnTabAchievements?.setAttribute('aria-selected', String(isAch));
+    this.elements.btnTabThemes?.classList.toggle('is-active', !isAch);
+    this.elements.btnTabThemes?.setAttribute('aria-selected', String(!isAch));
+    this.elements.panelAchievements?.classList.toggle('is-hidden', !isAch);
+    this.elements.panelThemes?.classList.toggle('is-hidden', isAch);
+  }
+
+  _syncToastUI(toast) {
+    const el = this.elements.achievementToast;
+    if (!el) return;
+    if (!toast) {
+      el.classList.add('is-hidden');
+      return;
+    }
+    el.classList.remove('is-hidden');
+    if (this.elements.toastIcon) this.elements.toastIcon.textContent = toast.icon ?? '✦';
+    if (this.elements.toastTitle) this.elements.toastTitle.textContent = toast.title ?? 'Unlocked';
+    if (this.elements.toastSubtitle) {
+      this.elements.toastSubtitle.textContent = toast.rewardThemeId
+        ? `Theme unlocked in Collection Gallery`
+        : toast.description ?? 'Achievement recorded';
+    }
+  }
+
+  _syncGalleryUI(summary) {
+    if (this.elements.menuAchievementCount) {
+      this.elements.menuAchievementCount.textContent = `${summary.unlockedCount}/${summary.totalCount}`;
+    }
+    if (this.elements.achievementsSummaryLabel) {
+      this.elements.achievementsSummaryLabel.textContent = `${summary.unlockedCount} / ${summary.totalCount} Unlocked`;
+    }
+    if (this.elements.btnTabAchievements) {
+      this.elements.btnTabAchievements.textContent = `Achievements (${summary.unlockedCount}/${summary.totalCount})`;
+    }
+    const unlockedThemes = summary.themes.filter((t) => t.unlocked).length;
+    if (this.elements.btnTabThemes) {
+      this.elements.btnTabThemes.textContent = `Glass Themes (${unlockedThemes}/${summary.themes.length})`;
+    }
+
+    const sig = JSON.stringify({
+      a: summary.achievements.map((x) => `${x.id}:${x.status}:${x.currentProgress}`),
+      t: summary.themes.map((x) => `${x.id}:${x.unlocked}:${x.isActive}`),
+    });
+    if (sig === this._lastGallerySig) {
+      return;
+    }
+    this._lastGallerySig = sig;
+
+    if (this.elements.panelAchievements) {
+      this.elements.panelAchievements.textContent = '';
+      for (const ach of summary.achievements) {
+        const card = document.createElement('article');
+        card.className = `achievement-card is-${ach.status}`;
+
+        const top = document.createElement('div');
+        top.className = 'achievement-card-top';
+
+        const icon = document.createElement('span');
+        icon.className = 'achievement-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = ach.icon;
+
+        const pill = document.createElement('span');
+        pill.className = `achievement-status-pill is-${ach.status}`;
+        pill.textContent =
+          ach.status === 'unlocked'
+            ? 'Unlocked ✓'
+            : ach.status === 'in_progress'
+              ? `In Progress (${ach.progressLabel})`
+              : `Locked (${ach.progressLabel})`;
+
+        top.appendChild(icon);
+        top.appendChild(pill);
+
+        const title = document.createElement('h3');
+        title.className = 'achievement-title';
+        title.textContent = ach.title;
+
+        const desc = document.createElement('p');
+        desc.className = 'achievement-desc';
+        desc.textContent = ach.description;
+
+        const meta = document.createElement('div');
+        meta.className = 'achievement-meta';
+
+        const reqSpan = document.createElement('span');
+        reqSpan.textContent = ach.requirementText;
+        meta.appendChild(reqSpan);
+
+        if (ach.rewardThemeName) {
+          const reward = document.createElement('span');
+          reward.className = 'achievement-reward-tag';
+          reward.textContent = `Theme: ${ach.rewardThemeName}`;
+          meta.appendChild(reward);
+        }
+
+        card.appendChild(top);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(meta);
+        this.elements.panelAchievements.appendChild(card);
+      }
+    }
+
+    if (this.elements.panelThemes) {
+      this.elements.panelThemes.textContent = '';
+      for (const theme of summary.themes) {
+        const card = document.createElement('article');
+        card.className = `theme-card ${theme.unlocked ? 'is-unlocked' : 'is-locked'} ${theme.isActive ? 'is-active' : ''}`;
+
+        const preview = document.createElement('div');
+        preview.className = 'theme-preview';
+        preview.style.background = `linear-gradient(160deg, ${theme.backdropTop}, ${theme.backdropMid})`;
+        const medallion = document.createElement('div');
+        medallion.className = 'theme-medallion';
+        medallion.style.background = theme.swatchGradient;
+        preview.appendChild(medallion);
+
+        const title = document.createElement('h3');
+        title.className = 'theme-title';
+        title.textContent = theme.name;
+
+        const desc = document.createElement('p');
+        desc.className = 'theme-desc';
+        desc.textContent = theme.description;
+
+        const footer = document.createElement('div');
+        footer.className = 'achievement-meta';
+
+        const hint = document.createElement('span');
+        hint.className = 'theme-lock-label';
+        hint.textContent = theme.isActive
+          ? 'Active Theme'
+          : theme.unlocked
+            ? 'Unlocked ✓'
+            : theme.unlockHint;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn btn-sm ${theme.isActive ? 'btn-gold' : 'btn-primary'}`;
+        btn.textContent = theme.isActive ? 'Applied' : theme.unlocked ? 'Apply' : 'Locked';
+        btn.disabled = !theme.unlocked || theme.isActive;
+        if (theme.unlocked && !theme.isActive) {
+          btn.addEventListener('click', () => {
+            this.callbacks.onButtonClick?.();
+            this.callbacks.onSelectTheme?.(theme.id);
+          });
+        }
+
+        footer.appendChild(hint);
+        footer.appendChild(btn);
+
+        card.appendChild(preview);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(footer);
+        this.elements.panelThemes.appendChild(card);
+      }
     }
   }
 

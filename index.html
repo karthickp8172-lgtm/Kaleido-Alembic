@@ -190,6 +190,10 @@
               <span class="btn-ornament" aria-hidden="true">❖</span>
               <span>Level Selection</span>
             </button>
+            <button id="btn-achievements" type="button" class="btn btn-secondary btn-md">
+              <span class="btn-ornament" aria-hidden="true">♛</span>
+              <span>Gallery &amp; Themes <span id="menu-achievement-count" class="menu-count-pill">0/8</span></span>
+            </button>
             <button id="btn-help" type="button" class="btn btn-secondary btn-md">
               <span class="btn-ornament" aria-hidden="true">◈</span>
               <span>Controls</span>
@@ -198,7 +202,7 @@
               <span class="btn-ornament" aria-hidden="true">⚙</span>
               <span>Settings</span>
             </button>
-            <button id="btn-credits" type="button" class="btn btn-secondary btn-md">
+            <button id="btn-credits" type="button" class="btn btn-secondary btn-md menu-btn-full">
               <span class="btn-ornament" aria-hidden="true">✧</span>
               <span>Credits</span>
             </button>
@@ -590,6 +594,82 @@
           </div>
         </div>
       </section>
+
+      <!-- Achievements & Glass Theme Gallery Modal -->
+      <section
+        id="achievements-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="achievements-title"
+      >
+        <div class="modal-card gallery-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Sanctuary Reliquary</p>
+              <h2 id="achievements-title" class="modal-title">Achievements &amp; Glass Themes</h2>
+            </div>
+            <button id="btn-achievements-close" type="button" class="btn-icon" aria-label="Close gallery">
+              ✕
+            </button>
+          </div>
+
+          <div class="gallery-toolbar">
+            <div class="gallery-tabs" role="tablist" aria-label="Gallery views">
+              <button
+                id="btn-tab-achievements"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-achievements"
+                class="gallery-tab is-active"
+              >
+                Achievements (0/8)
+              </button>
+              <button
+                id="btn-tab-themes"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-themes"
+                class="gallery-tab"
+              >
+                Glass Themes (1/6)
+              </button>
+            </div>
+            <span id="achievements-summary-label" class="gallery-summary">0 / 8 Unlocked</span>
+          </div>
+
+          <div class="modal-body gallery-body">
+            <div id="panel-achievements" role="tabpanel" aria-labelledby="btn-tab-achievements" class="achievement-grid"></div>
+            <div id="panel-themes" role="tabpanel" aria-labelledby="btn-tab-themes" class="theme-grid is-hidden"></div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-achievements-back" type="button" class="btn btn-primary">
+              Back
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Achievement Unlock Toast Overlay -->
+      <aside
+        id="achievement-toast"
+        class="achievement-toast is-hidden"
+        role="status"
+        aria-live="polite"
+      >
+        <div id="toast-icon" class="toast-icon" aria-hidden="true">✦</div>
+        <div class="toast-content">
+          <p class="toast-eyebrow">Achievement Unlocked</p>
+          <h3 id="toast-title" class="toast-title">First Purification</h3>
+          <p id="toast-subtitle" class="toast-subtitle">Reward unlocked</p>
+        </div>
+        <button id="btn-dismiss-toast" type="button" class="btn-icon toast-close" aria-label="Dismiss notification">
+          ✕
+        </button>
+      </aside>
 
       <!-- Credits Modal -->
       <section

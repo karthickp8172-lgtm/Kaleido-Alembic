@@ -22,6 +22,7 @@ import { HeatSystem } from './heat.js';
 import { TutorialManager } from './tutorial.js';
 import { PuzzleValidator, VALIDATION_STATUS } from './validator.js';
 import { generatePuzzleVariation, generateSeedCode } from './variationGenerator.js';
+import { AchievementManager } from './achievements.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -90,8 +91,10 @@ export class Game {
     this.settings = this.saveManager.getSettings();
     this.progress = this.saveManager.getProgressRecords();
     this.tutorialStatus = this.saveManager.getTutorialStatus();
+    this.achievements = new AchievementManager({ saveManager: this.saveManager });
     this.sound = new SoundManager(this.settings);
     this._applyReducedMotionClass();
+    this._applyGlassThemeClass();
 
     this.currentLevelId = LEVEL_ONE_TUTORIAL.id;
     this.activeVariationSeed = null;
@@ -100,6 +103,11 @@ export class Game {
     this.activeTargetIndex = 0;
     this.overheatedFlaskLabel = null;
     this._dualPurifyHoldTimer = 0;
+    this._hadPlayerRailConflict = false;
+    this._peakRunHeatPercent = 0;
+    this._achievementToastQueue = [];
+    this._activeAchievementToast = null;
+    this._achievementToastTimer = 0;
 
     this._contextNote = null;
     this._contextNoteTimer = 0;
@@ -126,13 +134,59 @@ export class Game {
     this.settings = this.saveManager.getSettings();
     this.progress = this.saveManager.getProgressRecords();
     this.tutorialStatus = this.saveManager.getTutorialStatus();
+    this.achievements.loadFromSave();
+    this._achievementToastQueue = [];
+    this._activeAchievementToast = null;
+    this._achievementToastTimer = 0;
     this.sound.applySettings(this.settings);
     this._applyReducedMotionClass();
+    this._applyGlassThemeClass();
     this._syncUI();
   }
 
   _applyReducedMotionClass() {
     document.body?.classList.toggle('is-reduced-motion', Boolean(this.settings.reducedMotion));
+  }
+
+  _applyGlassThemeClass() {
+    const theme = this.achievements.getActiveTheme();
+    if (document.body) {
+      document.body.dataset.glassTheme = theme.id;
+      document.body.style.setProperty('--theme-accent', theme.accentHex);
+    }
+  }
+
+  selectGlassTheme(themeId) {
+    if (!this.achievements.selectTheme(themeId)) {
+      return false;
+    }
+    this._applyGlassThemeClass();
+    this._syncUI();
+    return true;
+  }
+
+  _enqueueAchievementToasts(items = []) {
+    for (const item of items) {
+      this._achievementToastQueue.push(item);
+    }
+    if (!this._activeAchievementToast) {
+      this._advanceAchievementToastQueue();
+    }
+  }
+
+  _advanceAchievementToastQueue() {
+    if (this._achievementToastQueue.length === 0) {
+      this._activeAchievementToast = null;
+      this._achievementToastTimer = 0;
+      return;
+    }
+    this._activeAchievementToast = this._achievementToastQueue.shift();
+    this._achievementToastTimer = 4.5;
+  }
+
+  dismissAchievementToast() {
+    this._advanceAchievementToastQueue();
+    this._syncUI();
   }
 
   _handleFirstGesture() {
@@ -258,6 +312,8 @@ export class Game {
     this.validator.invalidate();
     this._evaluateTargetPurification();
     this.levelElapsedTime = 0;
+    this._hadPlayerRailConflict = false;
+    this._peakRunHeatPercent = 0;
     this._contextNote = null;
     this._contextNoteTimer = 0;
     if (this.level.variation?.isFallback) {
@@ -355,6 +411,10 @@ export class Game {
 
   openLevelSelect() {
     this._openModalScreen(GAME_STATES.LEVEL_SELECT);
+  }
+
+  openAchievements() {
+    this._openModalScreen(GAME_STATES.ACHIEVEMENTS);
   }
 
   openSettings() {
@@ -659,6 +719,25 @@ export class Game {
     }
     this.progress = this.saveManager.getProgressRecords();
     this.tutorialStatus = this.saveManager.getTutorialStatus();
+
+    const avgAlignment = Math.round(
+      this.targets.reduce((acc, t) => acc + t.symmetryNetwork.alignmentPercent, 0) /
+        Math.max(1, this.targets.length)
+    );
+    const { newlyUnlocked } = this.achievements.recordLevelCompletion({
+      levelId: this.currentLevelId,
+      isVariation: Boolean(this.level.variation?.isVariation),
+      seed: this.activeVariationSeed,
+      finalHeatPercent,
+      peakRunHeatPercent: this._peakRunHeatPercent,
+      hadPlayerRailConflict: this._hadPlayerRailConflict,
+      alignmentPercent: avgAlignment,
+      didOverheat: false,
+    });
+    if (newlyUnlocked.length > 0) {
+      this._enqueueAchievementToasts(newlyUnlocked);
+    }
+
     this.sound.playLevelComplete();
     this._updateMusicDucking();
     for (const target of this.targets) {
@@ -745,6 +824,8 @@ export class Game {
         seed: null,
         label: 'Classic Layout',
       },
+      achievementSummary: this.achievements.getSummary(),
+      activeToast: this._activeAchievementToast,
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',
         percent: targetA.heat.getHeatPercent(),
@@ -834,6 +915,14 @@ export class Game {
       this._updateAmbientParticles(dt);
       this._updateBurstParticles(dt);
       this._updateGlowPulses(dt);
+    }
+
+    if (this._activeAchievementToast) {
+      this._achievementToastTimer -= dt;
+      if (this._achievementToastTimer <= 0) {
+        this._advanceAchievementToastQueue();
+        this._syncUI();
+      }
     }
 
     const transitioned = this._handleGlobalShortcuts();
@@ -1169,6 +1258,9 @@ export class Game {
     for (const effect of this.rails.consumeEffects()) {
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
       if (effect.type === 'collision') {
+        if (this.levelElapsedTime > 0.05) {
+          this._hadPlayerRailConflict = true;
+        }
         this.sound.playRailInvalid();
         this._spawnGlowPulse(effect.x, effect.y, 12, 60, '#ff4d6d');
         for (const target of this.targets) {
@@ -1189,6 +1281,7 @@ export class Game {
 
     for (const target of this.targets) {
       const prevTargetHeatState = target.heat.getThresholdState();
+      this._peakRunHeatPercent = Math.max(this._peakRunHeatPercent, target.heat.getHeatPercent());
       target.heat.update(dt, {
         railsValid: this.rails.isValidForTarget(target.id),
         isHarmonized: target.isPurified,
@@ -1350,6 +1443,7 @@ export class Game {
       state: this.state,
       elapsedTime: this.elapsedTime,
       reducedMotion: this.settings.reducedMotion,
+      theme: this.achievements.getActiveTheme(),
       particles: this.particles,
       burstParticles: this.burstParticles,
       glowPulses: this.glowPulses,

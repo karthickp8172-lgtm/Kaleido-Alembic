@@ -2218,3 +2218,43 @@ body.is-reduced-motion *::after {
     max-height: 155px;
   }
 }
+
+/* ---------- Release Candidate Showcase Polish ---------- */
+
+.menu-highlights {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.menu-highlights li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(246, 200, 95, 0.22);
+}
+
+.level-preview-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+
+.level-preview-tag {
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-cyan);
+  background: rgba(79, 240, 255, 0.08);
+  border: 1px solid rgba(79, 240, 255, 0.24);
+}

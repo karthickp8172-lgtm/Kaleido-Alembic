@@ -114,8 +114,31 @@ npx serve .
 ```
 Open the URL printed in the terminal.
 
-### Static Deployment
-This project is 100% static (HTML, CSS, vanilla JS, SVG) with no build step or backend required. Upload the repository root directly to any static host (GitHub Pages, Netlify, Cloudflare Pages, Vercel, or S3).
+### Automated Logic & Regression Test Suite
+Serve the project root over HTTP and open `/tests/` (`http://localhost:8080/tests/`) in your browser to execute all 9 modular test suites (`validator`, `saveManager`, `variationGenerator`, `achievements`, `accessibility`, `replay`, `dailyChallenge`, `codex`, and `integrationRegression`).
+
+---
+
+## Deployment (GitHub Pages & Static Hosts)
+
+**Kaleido Alembic** requires **zero build step, zero bundler, and zero backend**:
+- All entry scripts, stylesheets, SVG assets, and ES module imports use **relative paths** (`./assets/emblem.svg`, `./styles/main.css`, `./src/main.js`), so the site works seamlessly from both custom root domains and GitHub Pages subpath URLs (`https://<username>.github.io/<repo-name>/`).
+- A `.nojekyll` marker file is included at the repository root so GitHub Pages serves static files cleanly without Jekyll filtering.
+
+### Exact GitHub Pages Deployment Steps
+1. Push the repository contents (on `main`) to GitHub:
+   ```bash
+   git add .
+   git commit -m "Release Candidate v1.0"
+   git push -u origin main
+   ```
+2. Open the repository on GitHub and navigate to **Settings → Pages**.
+3. Under **Build and deployment → Source**, choose **Deploy from a branch**.
+4. Select **Branch: `main`** and **Folder: `/ (root)`**, then click **Save**.
+5. Wait ~1–2 minutes for the Pages workflow to publish, then launch `https://<username>.github.io/<repo-name>/`.
+6. *(Optional)* Verify the deployed test runner at `https://<username>.github.io/<repo-name>/tests/`.
+
+*(The repository root can likewise be deployed unchanged to Netlify, Cloudflare Pages, Vercel, or any static HTTP bucket.)*
 
 ---
 
@@ -123,8 +146,10 @@ This project is 100% static (HTML, CSS, vanilla JS, SVG) with no build step or b
 
 ```text
 Kaleido Alembic/
-├── index.html              # Application shell, HUD, and menu/modal overlays
-├── README.md               # Project documentation
+├── .gitignore              # Clean checkout ignores OS/log files
+├── .nojekyll               # Disables Jekyll processing for GitHub Pages
+├── index.html              # Application shell, HUD, showcase menu, and modal overlays
+├── README.md               # Game overview, controls, deployment guide & architecture
 ├── assets/
 │   └── emblem.svg          # Original SVG stained-glass alembic crest & favicon
 ├── styles/

@@ -10,6 +10,7 @@ import {
   CHARGE_TYPES,
   HEAT_STATES,
 } from './config.js';
+import { GameStateManager } from './stateManager.js';
 import { Alembic } from './alembic.js';
 import { SymmetryNetwork } from './shards.js';
 import { PlayerState } from './player.js';
@@ -46,7 +47,7 @@ function createAmbientParticles(count) {
 }
 
 /**
- * Core Game Engine coordinating the requestAnimationFrame loop, state transitions,
+ * Core Game Engine coordinating the requestAnimationFrame loop, centralized state transitions,
  * single- and dual-target puzzle chambers, delta-time updates, and rendering delegation.
  */
 export class Game {
@@ -63,8 +64,7 @@ export class Game {
     this.input = input;
     this.ui = ui;
 
-    this.state = GAME_STATES.MENU;
-    this.returnStateFromHelp = GAME_STATES.MENU;
+    this.stateManager = new GameStateManager();
     this.elapsedTime = 0;
     this.levelElapsedTime = 0;
 
@@ -96,6 +96,14 @@ export class Game {
 
     this._bindResizeListeners();
     this._syncUI();
+  }
+
+  /**
+   * Current active game state from the centralized state manager.
+   * @returns {string}
+   */
+  get state() {
+    return this.stateManager.currentState;
   }
 
   _loadLevel(levelId) {
@@ -168,10 +176,11 @@ export class Game {
   }
 
   /**
-   * Enters (or restarts) the specified level (defaults to currentLevelId).
+   * Starts or restarts the specified level cleanly without duplicating listeners or loops.
    * @param {string} [levelId]
    */
   enterGame(levelId = this.currentLevelId) {
+    this._endAllDrags();
     this._loadLevel(levelId);
     this.burstParticles = [];
     this.player.reset();
@@ -180,8 +189,10 @@ export class Game {
     this._contextNote = null;
     this._contextNoteTimer = 0;
 
-    this.state = GAME_STATES.PLAYING;
-    this.returnStateFromHelp = GAME_STATES.PLAYING;
+    this.stateManager.startLevel(this.currentLevelId);
+    this.input.clearTransient();
+    this.canvas.style.cursor = 'default';
+
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -189,12 +200,50 @@ export class Game {
   }
 
   /**
-   * Returns to the Main Menu.
+   * Pauses active gameplay, freezing timers and heat simulation.
+   */
+  pauseGame() {
+    if (!this.stateManager.pause()) {
+      return;
+    }
+    this._endAllDrags();
+    this.input.clearTransient();
+    this.canvas.style.cursor = 'default';
+    this._syncUI();
+  }
+
+  /**
+   * Resumes paused gameplay without resetting level state.
+   */
+  resumeGame() {
+    if (!this.stateManager.resume()) {
+      return;
+    }
+    this.input.clearTransient();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    this._syncUI();
+  }
+
+  /**
+   * Toggles Pause / Resume when playing or paused.
+   */
+  togglePause() {
+    if (this.stateManager.isPlaying()) {
+      this.pauseGame();
+    } else if (this.stateManager.isPaused()) {
+      this.resumeGame();
+    }
+  }
+
+  /**
+   * Returns cleanly to the Main Menu.
    */
   returnToMenu() {
     this._endAllDrags();
-    this.state = GAME_STATES.MENU;
-    this.returnStateFromHelp = GAME_STATES.MENU;
+    this.input.clearTransient();
+    this.stateManager.toMenu();
     this.canvas.style.cursor = 'default';
     this._syncUI();
   }
@@ -203,11 +252,11 @@ export class Game {
    * Opens the Controls / Help modal while remembering the prior screen.
    */
   openHelp() {
-    this._endAllDrags();
-    if (this.state !== GAME_STATES.HELP) {
-      this.returnStateFromHelp = this.state;
+    if (!this.stateManager.openHelp()) {
+      return;
     }
-    this.state = GAME_STATES.HELP;
+    this._endAllDrags();
+    this.input.clearTransient();
     this.canvas.style.cursor = 'default';
     this._syncUI();
   }
@@ -216,20 +265,21 @@ export class Game {
    * Closes the Help modal and restores the previous screen.
    */
   closeHelp() {
-    if (this.state === GAME_STATES.HELP) {
-      this.state = this.returnStateFromHelp;
-      if (this.state === GAME_STATES.PLAYING && document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
-      this._syncUI();
+    if (!this.stateManager.closeHelp()) {
+      return;
     }
+    this.input.clearTransient();
+    if (this.stateManager.isPlaying() && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    this._syncUI();
   }
 
   /**
    * Skips Level 1 guided tutorial prompts.
    */
   skipTutorial() {
-    if (this.state !== GAME_STATES.PLAYING || !this.level.hasTutorial) {
+    if (!this.stateManager.isPlaying() || !this.level.hasTutorial) {
       return;
     }
     this.tutorial.skip();
@@ -255,7 +305,7 @@ export class Game {
    * Cycles the charge of the currently selected node.
    */
   cycleSelectedNodeCharge() {
-    if (this.state !== GAME_STATES.PLAYING) {
+    if (!this.stateManager.isPlaying()) {
       return;
     }
     const changed = this.nodes.cycleNodeCharge();
@@ -270,13 +320,33 @@ export class Game {
    * Switches active symmetry axis target in multi-target levels.
    */
   switchActiveTarget() {
-    if (this.targets.length <= 1) {
+    if (!this.stateManager.isPlaying() || this.targets.length <= 1) {
       return;
     }
     this.activeTargetIndex = (this.activeTargetIndex + 1) % this.targets.length;
     const activeTarget = this.targets[this.activeTargetIndex];
-    this._setContextNote(`Active symmetry axis: ${activeTarget.label} (press R to rotate).`, 2.0);
+    this._setContextNote(`Active symmetry axis: ${activeTarget.label} (press E to rotate).`, 2.0);
     this._syncUI();
+  }
+
+  /**
+   * Rotates the active target's symmetry axis (via E key or HUD button).
+   * @param {boolean} [reverse]
+   */
+  rotateActiveTargetAxis(reverse = false) {
+    if (!this.stateManager.isPlaying()) {
+      return;
+    }
+    const selectedShardCtx = this._getSelectedShardContext();
+    const axisTarget = selectedShardCtx?.target ?? this.targets[this.activeTargetIndex];
+    if (!axisTarget) {
+      return;
+    }
+    const delta = reverse
+      ? -axisTarget.symmetryNetwork.axisStepRadians
+      : axisTarget.symmetryNetwork.axisStepRadians;
+    axisTarget.symmetryNetwork.rotateAxis(delta);
+    this.player.recordInteraction();
   }
 
   isPuzzleStateValid() {
@@ -347,8 +417,11 @@ export class Game {
     const heatPct = hottest.heat.getHeatPercent();
     const celsius = hottest.heat.getCelsius();
 
-    if (this.state === GAME_STATES.OVERHEATED || hottest.heat.isOverheated) {
-      return `${this.overheatedFlaskLabel ?? hottest.alembic.label} overheated (${heatPct}% · ${celsius}°C)! Restart chamber.`;
+    if (this.state === GAME_STATES.GAME_OVER || hottest.heat.isOverheated) {
+      return `${this.overheatedFlaskLabel ?? hottest.alembic.label} overheated (${heatPct}% · ${celsius}°C)! Retry to restore equilibrium.`;
+    }
+    if (this.state === GAME_STATES.PAUSED) {
+      return 'Chamber paused — press Esc or P to resume.';
     }
     if (!this.rails.isValid && this.rails.warningMessage) {
       return this.rails.warningMessage;
@@ -363,7 +436,7 @@ export class Game {
       return this._contextNote;
     }
     if (this.targets.every((t) => t.isPurified)) {
-      return 'Both crucibles purified — isolating dual elixirs!';
+      return 'Purification conditions met — isolating pure elixir!';
     }
 
     const selectedNode = this.nodes.getSelectedNode();
@@ -372,7 +445,7 @@ export class Game {
     }
     const selectedShardCtx = this._getSelectedShardContext();
     if (selectedShardCtx) {
-      return `Shard ${selectedShardCtx.shard.label} (${selectedShardCtx.target.label}) active — drag to socket or press R to rotate axis.`;
+      return `Shard ${selectedShardCtx.shard.label} (${selectedShardCtx.target.label}) active — drag to socket or press E to rotate axis.`;
     }
 
     if (this.targets.length > 1) {
@@ -383,10 +456,12 @@ export class Game {
   }
 
   _triggerOverheatFailure(target) {
+    if (!this.stateManager.triggerLose()) {
+      return;
+    }
     this._endAllDrags();
+    this.input.clearTransient();
     this.overheatedFlaskLabel = target.alembic.label;
-    this.state = GAME_STATES.OVERHEATED;
-    this.returnStateFromHelp = GAME_STATES.OVERHEATED;
     this.canvas.style.cursor = 'default';
     this._spawnBurst('complete', target.alembic.x, target.alembic.y, '#ff4d6d');
     this._spawnBurst('collision', target.alembic.x, target.alembic.y, '#ffb703');
@@ -394,9 +469,11 @@ export class Game {
   }
 
   _triggerLevelComplete() {
+    if (!this.stateManager.triggerWin()) {
+      return;
+    }
     this._endAllDrags();
-    this.state = GAME_STATES.LEVEL_COMPLETE;
-    this.returnStateFromHelp = GAME_STATES.LEVEL_COMPLETE;
+    this.input.clearTransient();
     this.canvas.style.cursor = 'default';
     for (const target of this.targets) {
       this._spawnBurst('complete', target.alembic.x, target.alembic.y, PALETTE.gold);
@@ -452,7 +529,7 @@ export class Game {
       ? `A: ${targetA.heat.getHeatPercent()}% (${targetA.heat.getCelsius()}°C) · B: ${targetB.heat.getHeatPercent()}% (${targetB.heat.getCelsius()}°C)`
       : `${targetA.heat.getHeatPercent()}% · ${targetA.heat.getCelsius()}°C (${targetA.heat.getThresholdLabel()})`;
 
-    this.ui.syncState(this.state, this.returnStateFromHelp);
+    this.ui.syncState(this.state, this.stateManager.returnStateFromHelp);
     this.ui.updateHud({
       levelId: this.currentLevelId,
       levelTitle: this.level.title,
@@ -512,9 +589,10 @@ export class Game {
             heat: targetA.heat,
           })
         : null,
-      overheatMessage: `${this.overheatedFlaskLabel ?? targetA.alembic.label} reached 120°C due to unresolved rail conflicts or repeated misalignments. Restart the level to reset thermal equilibrium.`,
+      overheatMessage: `${this.overheatedFlaskLabel ?? targetA.alembic.label} reached 100% heat (120°C) due to unresolved rail conflicts or repeated misalignments. Retry to reset thermal equilibrium.`,
       completionStats: {
         isLevel2: this.currentLevelId === LEVEL_TWO_DUAL_TARGET.id,
+        levelTitle: this.level.title,
         timeText: this._formatDuration(this.levelElapsedTime),
         heatText: heatDisplay,
       },
@@ -550,13 +628,17 @@ export class Game {
    */
   update(dt) {
     this.elapsedTime += dt;
-    this._updateAmbientParticles(dt);
-    this._updateBurstParticles(dt);
-    this._handleGlobalShortcuts();
 
-    if (this.state === GAME_STATES.PLAYING) {
+    // Ambient backdrop & particles continue smoothly unless paused
+    if (!this.stateManager.isPaused()) {
+      this._updateAmbientParticles(dt);
+      this._updateBurstParticles(dt);
+    }
+
+    const transitioned = this._handleGlobalShortcuts();
+    if (!transitioned && this.stateManager.isPlaying()) {
       this._updatePlayingState(dt);
-    } else if (this.state === GAME_STATES.OVERHEATED) {
+    } else if (!transitioned && this.state === GAME_STATES.GAME_OVER) {
       for (const target of this.targets) {
         target.heat.update(dt);
       }
@@ -565,27 +647,52 @@ export class Game {
     this.input.endFrame();
   }
 
+  /**
+   * Handles global keyboard shortcuts while respecting focused text inputs and buttons.
+   * @returns {boolean} True if a state transition occurred this frame.
+   */
   _handleGlobalShortcuts() {
+    if (this.input.isTextInputFocused()) {
+      return false;
+    }
+
     if (this.input.wasKeyPressed('KeyH')) {
       if (this.state === GAME_STATES.HELP) {
         this.closeHelp();
       } else {
         this.openHelp();
       }
-      return;
+      return true;
     }
 
     if (this.input.wasKeyPressed('Escape')) {
       if (this.state === GAME_STATES.HELP) {
         this.closeHelp();
-      } else if (
-        this.state === GAME_STATES.PLAYING ||
-        this.state === GAME_STATES.OVERHEATED ||
-        this.state === GAME_STATES.LEVEL_COMPLETE
-      ) {
+        return true;
+      }
+      if (this.stateManager.isPlaying() || this.stateManager.isPaused()) {
+        this.togglePause();
+        return true;
+      }
+      if (this.stateManager.isTerminal()) {
         this.returnToMenu();
+        return true;
       }
     }
+
+    if (this.input.wasKeyPressed('KeyP')) {
+      if (this.stateManager.isPlaying() || this.stateManager.isPaused()) {
+        this.togglePause();
+        return true;
+      }
+    }
+
+    if (this.input.wasKeyPressed('KeyR') && this.stateManager.isPlaying()) {
+      this.enterGame(this.currentLevelId);
+      return true;
+    }
+
+    return false;
   }
 
   _updatePlayingState(dt) {
@@ -751,19 +858,12 @@ export class Game {
       this.switchActiveTarget();
     }
 
-    // R key: rotate symmetry axis on active target (or target owning selected shard)
-    if (this.input.wasKeyPressed('KeyR')) {
-      const axisTarget = selectedShardCtx?.target ?? this.targets[this.activeTargetIndex];
-      if (axisTarget) {
-        const delta = slowHeld
-          ? -axisTarget.symmetryNetwork.axisStepRadians
-          : axisTarget.symmetryNetwork.axisStepRadians;
-        axisTarget.symmetryNetwork.rotateAxis(delta);
-        this.player.recordInteraction();
-      }
+    // E key: rotate symmetry axis on active target (Shift+E reverses)
+    if (this.input.wasKeyPressed('KeyE')) {
+      this.rotateActiveTargetAxis(slowHeld);
     }
 
-    // Node charge keyboard controls
+    // Node charge keyboard controls (respecting focused buttons)
     const activeTag = document.activeElement?.tagName;
     const isButtonFocused = activeTag === 'BUTTON' || activeTag === 'A';
     if (selectedNode) {

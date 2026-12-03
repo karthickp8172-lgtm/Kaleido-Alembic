@@ -11,7 +11,7 @@ export const TUTORIAL_STEPS = Object.freeze([
     id: 'align-axis',
     title: 'Align Shard & Symmetry Axis',
     instruction:
-      'Drag a shard onto a glowing socket until it snaps, then press R to rotate the symmetry axis to 0°.',
+      'Drag a shard onto a glowing socket until it snaps, then press E to rotate the symmetry axis to 0°.',
   },
   {
     id: 'inspect-nodes',

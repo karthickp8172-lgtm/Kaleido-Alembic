@@ -13,11 +13,12 @@ export const TIMING = Object.freeze({
 
 export const GAME_STATES = Object.freeze({
   MENU: 'menu',
-  PLAYING: 'playing',
   HELP: 'help',
-  OVERHEATED: 'overheated',
+  LEVEL_1: 'level_1',
+  LEVEL_2: 'level_2',
+  PAUSED: 'paused',
   LEVEL_COMPLETE: 'level_complete',
-  LEVEL2_PLACEHOLDER: 'level2_placeholder',
+  GAME_OVER: 'game_over',
 });
 
 export const PALETTE = Object.freeze({

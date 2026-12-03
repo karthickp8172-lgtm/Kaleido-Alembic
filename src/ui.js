@@ -1,9 +1,8 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
 
 /**
- * Manages DOM screens, buttons, Phase 04/06 HUD telemetry (single & dual heat meters),
- * Phase 05 tutorial panel, Level 2 dual-target objective strip, Level Complete modal,
- * and error fallback views.
+ * Manages DOM screens, buttons, Phase 04/06 HUD telemetry, Phase 05 tutorial panel,
+ * Phase 07 Pause / Level Complete / Game Over overlays, and error fallback views.
  */
 export class UIManager {
   /**
@@ -11,7 +10,10 @@ export class UIManager {
    * @param {() => void} callbacks.onPlayLevel1
    * @param {() => void} callbacks.onPlayLevel2
    * @param {() => void} [callbacks.onReset]
+   * @param {() => void} [callbacks.onPause]
+   * @param {() => void} [callbacks.onResume]
    * @param {() => void} [callbacks.onCycleCharge]
+   * @param {() => void} [callbacks.onRotateAxis]
    * @param {() => void} [callbacks.onSwitchTarget]
    * @param {() => void} [callbacks.onSkipTutorial]
    * @param {() => void} [callbacks.onContinueLevel]
@@ -25,6 +27,7 @@ export class UIManager {
     this.elements = {
       mainMenu: document.getElementById('main-menu'),
       helpModal: document.getElementById('help-modal'),
+      pauseModal: document.getElementById('pause-modal'),
       overheatModal: document.getElementById('overheat-modal'),
       levelCompleteModal: document.getElementById('level-complete-modal'),
       gameHud: document.getElementById('game-hud'),
@@ -38,11 +41,16 @@ export class UIManager {
       btnPlayLevel2: document.getElementById('btn-play-level2'),
       btnHelp: document.getElementById('btn-help'),
       btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
+      btnHudRotateAxis: document.getElementById('btn-hud-rotate-axis'),
+      btnHudPause: document.getElementById('btn-hud-pause'),
       btnHudReset: document.getElementById('btn-hud-reset'),
       btnHudHelp: document.getElementById('btn-hud-help'),
       btnHudMenu: document.getElementById('btn-hud-menu'),
       btnHelpBack: document.getElementById('btn-help-back'),
       btnHelpCloseIcon: document.getElementById('btn-help-close-icon'),
+      btnPauseResume: document.getElementById('btn-pause-resume'),
+      btnPauseRestart: document.getElementById('btn-pause-restart'),
+      btnPauseMenu: document.getElementById('btn-pause-menu'),
       btnOverheatRestart: document.getElementById('btn-overheat-restart'),
       btnOverheatMenu: document.getElementById('btn-overheat-menu'),
       btnSkipTutorial: document.getElementById('btn-skip-tutorial'),
@@ -87,9 +95,11 @@ export class UIManager {
       dualTargetAPill: document.getElementById('dual-target-a-pill'),
       dualTargetBPill: document.getElementById('dual-target-b-pill'),
 
+      pauseLevelName: document.getElementById('pause-level-name'),
       overheatMessage: document.getElementById('overheat-message'),
       completeEyebrow: document.getElementById('complete-eyebrow'),
       completeTitle: document.getElementById('complete-title'),
+      completeLevelName: document.getElementById('complete-level-name'),
       completeSubtitle: document.getElementById('complete-subtitle'),
       completeTime: document.getElementById('complete-time'),
       completeHeat: document.getElementById('complete-heat'),
@@ -106,6 +116,7 @@ export class UIManager {
     const requiredKeys = [
       'mainMenu',
       'helpModal',
+      'pauseModal',
       'overheatModal',
       'levelCompleteModal',
       'gameHud',
@@ -115,11 +126,16 @@ export class UIManager {
       'btnPlayLevel2',
       'btnHelp',
       'btnHudCycleCharge',
+      'btnHudRotateAxis',
+      'btnHudPause',
       'btnHudReset',
       'btnHudHelp',
       'btnHudMenu',
       'btnHelpBack',
       'btnHelpCloseIcon',
+      'btnPauseResume',
+      'btnPauseRestart',
+      'btnPauseMenu',
       'btnOverheatRestart',
       'btnOverheatMenu',
       'btnSkipTutorial',
@@ -153,6 +169,14 @@ export class UIManager {
       this.callbacks.onCycleCharge?.();
     });
 
+    this.elements.btnHudRotateAxis.addEventListener('click', () => {
+      this.callbacks.onRotateAxis?.();
+    });
+
+    this.elements.btnHudPause.addEventListener('click', () => {
+      this.callbacks.onPause?.();
+    });
+
     this.elements.btnHudReset.addEventListener('click', () => {
       this.callbacks.onReset?.();
     });
@@ -162,6 +186,18 @@ export class UIManager {
     });
 
     this.elements.btnHudMenu.addEventListener('click', () => {
+      this.callbacks.onReturnToMenu?.();
+    });
+
+    this.elements.btnPauseResume.addEventListener('click', () => {
+      this.callbacks.onResume?.();
+    });
+
+    this.elements.btnPauseRestart.addEventListener('click', () => {
+      this.callbacks.onReset?.();
+    });
+
+    this.elements.btnPauseMenu.addEventListener('click', () => {
       this.callbacks.onReturnToMenu?.();
     });
 
@@ -215,19 +251,23 @@ export class UIManager {
    */
   syncState(state, underlyingState = GAME_STATES.MENU) {
     const isMenu = state === GAME_STATES.MENU;
-    const isPlaying = state === GAME_STATES.PLAYING;
-    const isOverheated = state === GAME_STATES.OVERHEATED;
+    const isPlaying = state === GAME_STATES.LEVEL_1 || state === GAME_STATES.LEVEL_2;
+    const isPaused = state === GAME_STATES.PAUSED;
+    const isGameOver = state === GAME_STATES.GAME_OVER;
     const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
     const isHelp = state === GAME_STATES.HELP;
 
     const showMenu = isMenu || (isHelp && underlyingState === GAME_STATES.MENU);
     const showHud =
       isPlaying ||
-      isOverheated ||
+      isPaused ||
+      isGameOver ||
       isLevelComplete ||
       (isHelp &&
-        (underlyingState === GAME_STATES.PLAYING ||
-          underlyingState === GAME_STATES.OVERHEATED ||
+        (underlyingState === GAME_STATES.LEVEL_1 ||
+          underlyingState === GAME_STATES.LEVEL_2 ||
+          underlyingState === GAME_STATES.PAUSED ||
+          underlyingState === GAME_STATES.GAME_OVER ||
           underlyingState === GAME_STATES.LEVEL_COMPLETE));
 
     this.elements.mainMenu.classList.toggle('is-hidden', !showMenu);
@@ -235,14 +275,15 @@ export class UIManager {
     this.elements.gameHintBar?.classList.toggle('is-hidden', !(isPlaying && this._hasTutorial));
     this.elements.tutorialPanel.classList.toggle('is-hidden', !(isPlaying && this._hasTutorial));
     this.elements.dualTargetPanel.classList.toggle('is-hidden', !(isPlaying && this._isDualTarget));
-    this.elements.overheatModal.classList.toggle('is-hidden', !isOverheated);
+    this.elements.pauseModal.classList.toggle('is-hidden', !isPaused);
+    this.elements.overheatModal.classList.toggle('is-hidden', !isGameOver);
     this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
   }
 
   /**
-   * Updates HUD telemetry, dual heat meters, tutorial/dual panels, and completion modal.
+   * Updates HUD telemetry, dual heat meters, tutorial/dual panels, pause & completion modals.
    * @param {object} telemetry
    */
   updateHud({
@@ -335,6 +376,10 @@ export class UIManager {
       });
     }
 
+    if (this.elements.pauseLevelName && levelTitle) {
+      this.elements.pauseLevelName.textContent = levelTitle;
+    }
+
     if (overheatMessage && this.elements.overheatMessage) {
       this.elements.overheatMessage.textContent = overheatMessage;
     }
@@ -343,6 +388,9 @@ export class UIManager {
       const isLevel2 = Boolean(completionStats.isLevel2);
       if (this.elements.completeTitle) {
         this.elements.completeTitle.textContent = isLevel2 ? 'Level 2 Complete' : 'Level 1 Complete';
+      }
+      if (this.elements.completeLevelName) {
+        this.elements.completeLevelName.textContent = completionStats.levelTitle ?? levelTitle ?? '';
       }
       if (this.elements.completeEyebrow) {
         this.elements.completeEyebrow.textContent = isLevel2
@@ -536,6 +584,7 @@ export class UIManager {
     this.elements.mainMenu?.classList.add('is-hidden');
     this.elements.gameHud?.classList.add('is-hidden');
     this.elements.helpModal?.classList.add('is-hidden');
+    this.elements.pauseModal?.classList.add('is-hidden');
     this.elements.overheatModal?.classList.add('is-hidden');
     this.elements.levelCompleteModal?.classList.add('is-hidden');
     this.elements.tutorialPanel?.classList.add('is-hidden');

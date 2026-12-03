@@ -87,6 +87,12 @@
           <button id="btn-hud-cycle-charge" type="button" class="btn btn-primary btn-sm is-hidden">
             Charge (C)
           </button>
+          <button id="btn-hud-rotate-axis" type="button" class="btn btn-ghost btn-sm">
+            Axis (E)
+          </button>
+          <button id="btn-hud-pause" type="button" class="btn btn-ghost btn-sm">
+            Pause
+          </button>
           <button id="btn-hud-reset" type="button" class="btn btn-ghost btn-sm">
             Restart
           </button>
@@ -148,7 +154,7 @@
 
       <!-- In-Game Bottom Hint Bar -->
       <footer id="game-hint-bar" class="game-hint-bar is-hidden">
-        <span>Drag shards · <kbd>R</kbd> rotate axis · <kbd>C</kbd> cycle charge · <kbd>Esc</kbd> menu</span>
+        <span>Drag shards · <kbd>E</kbd> rotate axis · <kbd>C</kbd> charge · <kbd>R</kbd> restart · <kbd>P</kbd>/<kbd>Esc</kbd> pause</span>
       </footer>
 
       <!-- Main Menu Overlay -->
@@ -180,7 +186,7 @@
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 06 · Level 2 Dual-Target Challenge</span>
+            <span class="version-badge">Phase 07 · Win, Lose, Pause &amp; State System</span>
           </div>
         </div>
       </main>
@@ -236,12 +242,12 @@
                     <span class="control-desc">Fine-tune the selected shard or node position.</span>
                   </li>
                   <li>
-                    <span class="control-key"><kbd>R</kbd> / <kbd>Q</kbd></span>
-                    <span class="control-desc">Rotate the active symmetry axis (<kbd>Shift+R</kbd> reverses). Press <kbd>Q</kbd> in Level 2 to switch between Flask A and Flask B.</span>
+                    <span class="control-key"><kbd>E</kbd> / <kbd>Q</kbd></span>
+                    <span class="control-desc">Rotate the active symmetry axis (<kbd>Shift+E</kbd> reverses). Press <kbd>Q</kbd> in Level 2 to switch between Flask A and Flask B.</span>
                   </li>
                   <li>
-                    <span class="control-key"><kbd>H</kbd> / <kbd>Esc</kbd></span>
-                    <span class="control-desc">Toggle Help or return to the Main Menu.</span>
+                    <span class="control-key"><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>R</kbd> · <kbd>H</kbd></span>
+                    <span class="control-desc"><kbd>P</kbd> or <kbd>Esc</kbd> pauses/resumes; <kbd>R</kbd> restarts the active level; <kbd>H</kbd> toggles Help.</span>
                   </li>
                 </ul>
               </article>
@@ -266,7 +272,36 @@
         </div>
       </section>
 
-      <!-- Overheated Failure Overlay -->
+      <!-- Pause Overlay -->
+      <section
+        id="pause-modal"
+        class="overlay-screen pause-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pause-title"
+      >
+        <div class="modal-card pause-card">
+          <p class="modal-eyebrow">Apparatus Suspended</p>
+          <h2 id="pause-title" class="modal-title">Chamber Paused</h2>
+          <p id="pause-level-name" class="pause-subtitle">Level 1 · The First Distillation</p>
+          <p class="overheat-text">
+            Timers and thermal simulation are frozen. Resume whenever you are ready to continue.
+          </p>
+          <div class="overheat-actions">
+            <button id="btn-pause-resume" type="button" class="btn btn-primary btn-lg">
+              Resume
+            </button>
+            <button id="btn-pause-restart" type="button" class="btn btn-secondary btn-lg">
+              Restart Level
+            </button>
+            <button id="btn-pause-menu" type="button" class="btn btn-ghost btn-lg">
+              Main Menu
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over / Overheated Failure Overlay -->
       <section
         id="overheat-modal"
         class="overlay-screen overheat-modal is-hidden"
@@ -275,15 +310,15 @@
         aria-labelledby="overheat-title"
       >
         <div class="modal-card overheat-card">
-          <p class="modal-eyebrow overheat-eyebrow">Thermal Containment Failure</p>
+          <p class="modal-eyebrow overheat-eyebrow">Game Over · Thermal Containment Failure</p>
           <h2 id="overheat-title" class="modal-title overheat-title">Flask Overheated (100%)</h2>
           <p id="overheat-message" class="overheat-text">
             Alembic temperature reached 120°C due to unresolved rail conflicts or repeated misalignments.
-            Restart the chamber to reset thermal equilibrium.
+            Retry to reset thermal equilibrium.
           </p>
           <div class="overheat-actions">
             <button id="btn-overheat-restart" type="button" class="btn btn-primary btn-lg">
-              Restart Chamber
+              Retry
             </button>
             <button id="btn-overheat-menu" type="button" class="btn btn-secondary btn-lg">
               Main Menu
@@ -303,6 +338,7 @@
         <div class="modal-card complete-card">
           <p id="complete-eyebrow" class="modal-eyebrow complete-eyebrow">Pure Elixir Isolated</p>
           <h2 id="complete-title" class="modal-title complete-title">Level 1 Complete</h2>
+          <p id="complete-level-name" class="complete-level-name">Level 1 · The First Distillation</p>
           <p id="complete-subtitle" class="complete-subtitle">
             The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.
           </p>

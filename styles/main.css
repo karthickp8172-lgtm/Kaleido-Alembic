@@ -907,6 +907,27 @@ kbd {
   justify-content: flex-end;
 }
 
+.pause-modal {
+  background: rgba(5, 8, 22, 0.72);
+  backdrop-filter: blur(8px);
+  z-index: 25;
+}
+
+.pause-card {
+  width: min(500px, 92%);
+  text-align: center;
+  border-color: var(--border-gold);
+}
+
+.pause-subtitle,
+.complete-level-name {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.05em;
+  color: var(--accent-gold);
+}
+
 .overheat-modal {
   background: rgba(20, 5, 11, 0.72);
   backdrop-filter: blur(8px);

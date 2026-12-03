@@ -123,7 +123,27 @@ export class InputManager {
     this.pointer.inside = false;
   }
 
+  /**
+   * Returns true when focus is on an editable form element or text input.
+   * @param {EventTarget | null} [target]
+   * @returns {boolean}
+   */
+  isTextInputFocused(target = document.activeElement) {
+    if (!target || typeof target !== 'object') {
+      return false;
+    }
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return true;
+    }
+    return Boolean(target.isContentEditable);
+  }
+
   _handleKeyDown(event) {
+    if (this.isTextInputFocused(event.target)) {
+      return;
+    }
+
     if (this._preventScroll && SCROLL_BLOCKED_CODES.has(event.code)) {
       const targetTag = event.target?.tagName;
       // Preserve Space/Enter activation when a UI button has explicit keyboard focus.
@@ -185,6 +205,16 @@ export class InputManager {
     const up = this._pendingPointerUp;
     this._pendingPointerUp = null;
     return up;
+  }
+
+  /**
+   * Clears queued clicks/presses across state transitions to prevent stray inputs.
+   */
+  clearTransient() {
+    this._keysJustPressed.clear();
+    this._pendingClick = null;
+    this._pendingPointerUp = null;
+    this.pointer.isDown = false;
   }
 
   /**

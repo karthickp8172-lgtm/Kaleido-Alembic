@@ -71,8 +71,10 @@ export class Renderer {
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
     const showChamber =
-      scene.state === GAME_STATES.PLAYING ||
-      scene.state === GAME_STATES.OVERHEATED ||
+      scene.state === GAME_STATES.LEVEL_1 ||
+      scene.state === GAME_STATES.LEVEL_2 ||
+      scene.state === GAME_STATES.PAUSED ||
+      scene.state === GAME_STATES.GAME_OVER ||
       scene.state === GAME_STATES.LEVEL_COMPLETE;
 
     this._drawMidnightBackdrop(ctx, scene.elapsedTime);
@@ -705,7 +707,7 @@ export class Renderer {
     ctx.fillStyle = network.axisAligned ? PALETTE.gold : 'rgba(180, 192, 224, 0.8)';
     const curDeg = network.getAxisDegrees();
     const targetDeg = network.getDesiredAxisDegrees();
-    const activeMarker = isDualTarget && isActiveTarget ? ' [R ACTIVE]' : '';
+    const activeMarker = isDualTarget && isActiveTarget ? ' [E ACTIVE]' : '';
     const axisLabel = network.axisAligned
       ? `AXIS ${curDeg}° · LOCKED${activeMarker}`
       : `AXIS ${curDeg}° → ${targetDeg}°${activeMarker}`;

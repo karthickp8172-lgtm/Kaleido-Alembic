@@ -41,6 +41,7 @@ export class Rail {
     this.label = config.label ?? config.id;
     this.nodeAId = config.nodeAId;
     this.nodeBId = config.nodeBId;
+    this.targetId = config.targetId ?? 'both';
 
     this.x1 = 0;
     this.y1 = 0;
@@ -195,6 +196,7 @@ export class RailNetwork {
               const mid = rail.getMidpoint();
               this._pendingEffects.push({
                 type: 'collision',
+                targetId: rail.targetId,
                 x: mid.x,
                 y: mid.y,
                 color: RAIL_CONFIG.conflictColor,
@@ -243,6 +245,20 @@ export class RailNetwork {
         rail.flowOffset = (rail.flowOffset + dt * speed) % 1;
       }
     }
+  }
+
+  /**
+   * Checks whether all rails associated with the specified targetId are conflict-free.
+   * @param {string} targetId
+   * @returns {boolean}
+   */
+  isValidForTarget(targetId) {
+    for (const rail of this.rails) {
+      if ((rail.targetId === targetId || rail.targetId === 'both') && !rail.isValid) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

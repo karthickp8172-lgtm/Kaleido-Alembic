@@ -145,7 +145,9 @@ export class SymmetryNetwork {
    * @param {number} config.centerX
    * @param {number} config.centerY
    * @param {number} [config.initialAxisAngle]
+   * @param {number} [config.desiredAxisAngle]
    * @param {number} [config.axisStepRadians]
+   * @param {number} [config.axisLength]
    * @param {number} [config.snapRadius]
    * @param {Array<object>} [config.symmetryPoints]
    * @param {Array<object>} [config.shards]
@@ -155,8 +157,10 @@ export class SymmetryNetwork {
     this.centerY = config.centerY;
 
     this.axisStepRadians = config.axisStepRadians ?? Math.PI / 12; // 15 deg per R press
+    this.axisLength = config.axisLength ?? 270;
     this.snapRadius = config.snapRadius ?? 34;
 
+    this.desiredAxisAngle = config.desiredAxisAngle ?? 0;
     this.targetAxisAngle = config.initialAxisAngle ?? -Math.PI / 6;
     this.axisAngle = this.targetAxisAngle;
 
@@ -508,10 +512,9 @@ export class SymmetryNetwork {
   _recalculateAlignment() {
     const previouslyAligned = this.isNetworkAligned;
 
-    // Axis is aligned when vertical (0 or PI radians modulo 2PI), matching our mirror-paired lattice
-    const normalizedAxis = normalizeAngle(this.axisAngle);
-    const cosValue = Math.abs(Math.cos(normalizedAxis));
-    const targetCosValue = Math.abs(Math.cos(normalizeAngle(this.targetAxisAngle)));
+    // Axis is aligned when matching desiredAxisAngle (mod PI)
+    const cosValue = Math.abs(Math.cos(this.axisAngle - this.desiredAxisAngle));
+    const targetCosValue = Math.abs(Math.cos(this.targetAxisAngle - this.desiredAxisAngle));
     this.axisAligned = cosValue > 0.996 && targetCosValue > 0.996;
 
     let totalShardScore = 0;
@@ -578,5 +581,13 @@ export class SymmetryNetwork {
   getAxisDegrees() {
     const deg = Math.round((normalizeAngle(this.targetAxisAngle) * 180) / Math.PI) % 180;
     return deg;
+  }
+
+  /**
+   * Returns desired target symmetry axis angle in degrees [0, 180).
+   * @returns {number}
+   */
+  getDesiredAxisDegrees() {
+    return Math.round((normalizeAngle(this.desiredAxisAngle) * 180) / Math.PI) % 180;
   }
 }

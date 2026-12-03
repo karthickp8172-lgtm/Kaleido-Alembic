@@ -2,6 +2,7 @@ import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { UIManager } from './ui.js';
 import { Game } from './game.js';
+import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
  * Application bootstrap with error-safe state initialization.
@@ -20,9 +21,11 @@ function bootstrap() {
 
     let game = null;
     ui = new UIManager({
-      onPlay: () => game?.enterGame(),
+      onPlayLevel1: () => game?.enterGame(LEVEL_ONE_TUTORIAL.id),
+      onPlayLevel2: () => game?.enterGame(LEVEL_TWO_DUAL_TARGET.id),
       onReset: () => game?.enterGame(),
       onCycleCharge: () => game?.cycleSelectedNodeCharge(),
+      onSwitchTarget: () => game?.switchActiveTarget(),
       onSkipTutorial: () => game?.skipTutorial(),
       onContinueLevel: () => game?.continueToNextLevel(),
       onOpenHelp: () => game?.openHelp(),
@@ -54,3 +57,4 @@ if (document.readyState === 'loading') {
 } else {
   bootstrap();
 }
+

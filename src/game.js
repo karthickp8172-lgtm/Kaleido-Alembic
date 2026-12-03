@@ -8,7 +8,6 @@ import {
   SYMMETRY_CONFIG,
   NODE_CONFIG,
   CHARGE_TYPES,
-  HEAT_CONFIG,
   HEAT_STATES,
 } from './config.js';
 import { Alembic } from './alembic.js';
@@ -18,7 +17,7 @@ import { NodeRegistry } from './nodes.js';
 import { RailNetwork } from './rails.js';
 import { HeatSystem } from './heat.js';
 import { TutorialManager } from './tutorial.js';
-import { getLevelDefinition } from './levels.js';
+import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
  * Generates subtle drifting light motes for the midnight stained-glass atmosphere.
@@ -48,7 +47,7 @@ function createAmbientParticles(count) {
 
 /**
  * Core Game Engine coordinating the requestAnimationFrame loop, state transitions,
- * delta-time simulation updates, and rendering delegation.
+ * single- and dual-target puzzle chambers, delta-time updates, and rendering delegation.
  */
 export class Game {
   /**
@@ -67,6 +66,7 @@ export class Game {
     this.state = GAME_STATES.MENU;
     this.returnStateFromHelp = GAME_STATES.MENU;
     this.elapsedTime = 0;
+    this.levelElapsedTime = 0;
 
     this._rafId = null;
     this._lastTimestamp = null;
@@ -76,17 +76,19 @@ export class Game {
     this.player = new PlayerState();
     this.nodes = new NodeRegistry();
     this.rails = new RailNetwork();
-    this.heat = new HeatSystem();
     this.tutorial = new TutorialManager();
-    this.levelElapsedTime = 0;
 
-    this.level = getLevelDefinition();
-    this.alembic = new Alembic(this.level.alembic);
-    this.symmetryNetwork = this._createSymmetryNetwork(this.level);
-    this._loadNodesAndRails(this.level);
+    this.currentLevelId = LEVEL_ONE_TUTORIAL.id;
+    this.level = getLevelDefinition(this.currentLevelId);
+    this.targets = [];
+    this.activeTargetIndex = 0;
+    this.overheatedFlaskLabel = null;
+    this._dualPurifyHoldTimer = 0;
 
     this._contextNote = null;
     this._contextNoteTimer = 0;
+
+    this._loadLevel(this.currentLevelId);
 
     this._onLoopFrame = this._loop.bind(this);
     this._onResize = this._handleResize.bind(this);
@@ -96,22 +98,37 @@ export class Game {
     this._syncUI();
   }
 
-  _createSymmetryNetwork(level) {
-    return new SymmetryNetwork({
-      centerX: level.alembic.x,
-      centerY: level.alembic.y,
-      initialAxisAngle: level.symmetry.initialAxisAngle,
-      axisStepRadians: level.symmetry.axisStepRadians,
-      snapRadius: level.symmetry.snapRadius,
-      symmetryPoints: level.symmetry.points,
-      shards: level.symmetry.shards,
-    });
-  }
+  _loadLevel(levelId) {
+    this.level = getLevelDefinition(levelId);
+    this.currentLevelId = this.level.id;
 
-  _loadNodesAndRails(level) {
-    this.nodes.loadFromConfig(level.nodes);
-    this.rails.loadFromConfig(level.rails);
+    this.targets = this.level.targets.map((targetCfg) => ({
+      id: targetCfg.id,
+      label: targetCfg.label,
+      alembic: new Alembic(targetCfg.alembic),
+      symmetryNetwork: new SymmetryNetwork({
+        centerX: targetCfg.alembic.x,
+        centerY: targetCfg.alembic.y,
+        initialAxisAngle: targetCfg.symmetry.initialAxisAngle,
+        desiredAxisAngle: targetCfg.symmetry.desiredAxisAngle ?? 0,
+        axisStepRadians: targetCfg.symmetry.axisStepRadians,
+        axisLength: targetCfg.symmetry.axisLength ?? SYMMETRY_CONFIG.axisLength,
+        snapRadius: targetCfg.symmetry.snapRadius,
+        symmetryPoints: targetCfg.symmetry.points,
+        shards: targetCfg.symmetry.shards,
+      }),
+      heat: new HeatSystem(this.level.heatConfig),
+      isPurified: false,
+    }));
+
+    this.activeTargetIndex = 0;
+    this.overheatedFlaskLabel = null;
+    this._dualPurifyHoldTimer = 0;
+
+    this.nodes.loadFromConfig(this.level.nodes);
+    this.rails.loadFromConfig(this.level.rails);
     this.rails.evaluate(this.nodes);
+    this._evaluateTargetPurification();
   }
 
   _bindResizeListeners() {
@@ -151,21 +168,17 @@ export class Game {
   }
 
   /**
-   * Enters (or resets) the active chamber from the menu.
+   * Enters (or restarts) the specified level (defaults to currentLevelId).
+   * @param {string} [levelId]
    */
-  enterGame() {
-    this.level = getLevelDefinition();
-    this.alembic = new Alembic(this.level.alembic);
-    this.symmetryNetwork = this._createSymmetryNetwork(this.level);
-    this._loadNodesAndRails(this.level);
-
-    this._contextNote = null;
-    this._contextNoteTimer = 0;
+  enterGame(levelId = this.currentLevelId) {
+    this._loadLevel(levelId);
     this.burstParticles = [];
     this.player.reset();
-    this.heat.reset();
     this.tutorial.reset();
     this.levelElapsedTime = 0;
+    this._contextNote = null;
+    this._contextNoteTimer = 0;
 
     this.state = GAME_STATES.PLAYING;
     this.returnStateFromHelp = GAME_STATES.PLAYING;
@@ -179,8 +192,7 @@ export class Game {
    * Returns to the Main Menu.
    */
   returnToMenu() {
-    this.symmetryNetwork.endDrag();
-    this.nodes.endPointerInteraction();
+    this._endAllDrags();
     this.state = GAME_STATES.MENU;
     this.returnStateFromHelp = GAME_STATES.MENU;
     this.canvas.style.cursor = 'default';
@@ -191,8 +203,7 @@ export class Game {
    * Opens the Controls / Help modal while remembering the prior screen.
    */
   openHelp() {
-    this.symmetryNetwork.endDrag();
-    this.nodes.endPointerInteraction();
+    this._endAllDrags();
     if (this.state !== GAME_STATES.HELP) {
       this.returnStateFromHelp = this.state;
     }
@@ -215,10 +226,10 @@ export class Game {
   }
 
   /**
-   * Skips guided tutorial steps and moves directly to the purification objective.
+   * Skips Level 1 guided tutorial prompts.
    */
   skipTutorial() {
-    if (this.state !== GAME_STATES.PLAYING) {
+    if (this.state !== GAME_STATES.PLAYING || !this.level.hasTutorial) {
       return;
     }
     this.tutorial.skip();
@@ -230,16 +241,18 @@ export class Game {
   }
 
   /**
-   * Advances from Level 1 Complete to the Level 2 placeholder screen.
+   * Continues from Level 1 Complete directly into Level 2.
    */
   continueToNextLevel() {
-    this.state = GAME_STATES.LEVEL2_PLACEHOLDER;
-    this.returnStateFromHelp = GAME_STATES.LEVEL2_PLACEHOLDER;
-    this._syncUI();
+    if (this.currentLevelId === LEVEL_ONE_TUTORIAL.id) {
+      this.enterGame(LEVEL_TWO_DUAL_TARGET.id);
+    } else {
+      this.returnToMenu();
+    }
   }
 
   /**
-   * Cycles the charge of the currently selected node (invoked by HUD button or keyboard).
+   * Cycles the charge of the currently selected node.
    */
   cycleSelectedNodeCharge() {
     if (this.state !== GAME_STATES.PLAYING) {
@@ -254,11 +267,63 @@ export class Game {
   }
 
   /**
-   * Whether the overall chamber state is currently valid (no rail collisions and shards harmonized).
-   * @returns {boolean}
+   * Switches active symmetry axis target in multi-target levels.
    */
+  switchActiveTarget() {
+    if (this.targets.length <= 1) {
+      return;
+    }
+    this.activeTargetIndex = (this.activeTargetIndex + 1) % this.targets.length;
+    const activeTarget = this.targets[this.activeTargetIndex];
+    this._setContextNote(`Active symmetry axis: ${activeTarget.label} (press R to rotate).`, 2.0);
+    this._syncUI();
+  }
+
   isPuzzleStateValid() {
-    return this.rails.isValid && this.symmetryNetwork.isNetworkAligned;
+    return this.rails.isValid && this.targets.every((t) => t.symmetryNetwork.isNetworkAligned);
+  }
+
+  _endAllDrags() {
+    for (const target of this.targets) {
+      target.symmetryNetwork.endDrag();
+    }
+    this.nodes.endPointerInteraction();
+  }
+
+  _getSelectedShardContext() {
+    for (let i = 0; i < this.targets.length; i += 1) {
+      const shard = this.targets[i].symmetryNetwork.getSelectedShard();
+      if (shard) {
+        return { shard, target: this.targets[i], targetIndex: i };
+      }
+    }
+    return null;
+  }
+
+  _getSelectedAlembicContext() {
+    for (let i = 0; i < this.targets.length; i += 1) {
+      if (this.targets[i].alembic.isSelected) {
+        return { alembic: this.targets[i].alembic, target: this.targets[i], targetIndex: i };
+      }
+    }
+    return null;
+  }
+
+  _deselectAllTargets() {
+    for (const target of this.targets) {
+      target.symmetryNetwork.deselectAll();
+      target.alembic.setSelected(false);
+    }
+  }
+
+  _evaluateTargetPurification() {
+    const criticalMin = this.level.heatConfig.thresholds.criticalMin;
+    for (const target of this.targets) {
+      const targetRailsValid = this.rails.isValidForTarget(target.id);
+      const heatSafe = !target.heat.isOverheated && target.heat.getHeatPercent() < criticalMin;
+      target.isPurified =
+        target.symmetryNetwork.isNetworkAligned && targetRailsValid && heatSafe;
+    }
   }
 
   _setContextNote(message, duration = 2.4) {
@@ -266,39 +331,78 @@ export class Game {
     this._contextNoteTimer = duration;
   }
 
-  _getContextualMessage() {
-    const heatState = this.heat.getThresholdState();
-    const heatPct = this.heat.getHeatPercent();
-    const celsius = this.heat.getCelsius();
+  _getHighestHeatTarget() {
+    let highest = this.targets[0];
+    for (const target of this.targets) {
+      if (target.heat.temperature > highest.heat.temperature) {
+        highest = target;
+      }
+    }
+    return highest;
+  }
 
-    if (this.heat.isOverheated || this.state === GAME_STATES.OVERHEATED) {
-      return `Flask overheated (${heatPct}% · ${celsius}°C)! Thermal rupture — restart chamber.`;
+  _getContextualMessage() {
+    const hottest = this._getHighestHeatTarget();
+    const heatState = hottest.heat.getThresholdState();
+    const heatPct = hottest.heat.getHeatPercent();
+    const celsius = hottest.heat.getCelsius();
+
+    if (this.state === GAME_STATES.OVERHEATED || hottest.heat.isOverheated) {
+      return `${this.overheatedFlaskLabel ?? hottest.alembic.label} overheated (${heatPct}% · ${celsius}°C)! Restart chamber.`;
     }
     if (!this.rails.isValid && this.rails.warningMessage) {
       return this.rails.warningMessage;
     }
     if (heatState === HEAT_STATES.CRITICAL) {
-      return `CRITICAL HEAT (${heatPct}% · ${celsius}°C)! Align shards & keep rails valid to cool.`;
+      return `CRITICAL HEAT on ${hottest.alembic.label} (${heatPct}% · ${celsius}°C)! Balance rails & align shards!`;
     }
     if (heatState === HEAT_STATES.WARNING) {
-      return `Thermal warning (${heatPct}% · ${celsius}°C) — avoid misaligned drops and rail conflicts.`;
+      return `Thermal warning on ${hottest.alembic.label} (${heatPct}% · ${celsius}°C) — stabilize targets to cool.`;
     }
     if (this._contextNote && this._contextNoteTimer > 0) {
       return this._contextNote;
     }
-    if (this.isPuzzleStateValid()) {
-      return 'Lattice harmonized & rails balanced — vessel cooling to equilibrium.';
+    if (this.targets.every((t) => t.isPurified)) {
+      return 'Both crucibles purified — isolating dual elixirs!';
     }
 
     const selectedNode = this.nodes.getSelectedNode();
     if (selectedNode) {
       return `Node ${selectedNode.label} active — click again or press C to cycle charge (+/−/○).`;
     }
-    const selectedShard = this.symmetryNetwork.getSelectedShard();
-    if (selectedShard) {
-      return `Shard ${selectedShard.label} active — drag to a symmetry socket or use Arrow keys.`;
+    const selectedShardCtx = this._getSelectedShardContext();
+    if (selectedShardCtx) {
+      return `Shard ${selectedShardCtx.shard.label} (${selectedShardCtx.target.label}) active — drag to socket or press R to rotate axis.`;
+    }
+
+    if (this.targets.length > 1) {
+      const purifiedCount = this.targets.filter((t) => t.isPurified).length;
+      return `Purify both Target A (45° axis) & Target B (135° axis) while keeping split rails valid (${purifiedCount}/2 complete).`;
     }
     return 'Align 4 shards onto sockets and resolve rail R1 to purify the elixir.';
+  }
+
+  _triggerOverheatFailure(target) {
+    this._endAllDrags();
+    this.overheatedFlaskLabel = target.alembic.label;
+    this.state = GAME_STATES.OVERHEATED;
+    this.returnStateFromHelp = GAME_STATES.OVERHEATED;
+    this.canvas.style.cursor = 'default';
+    this._spawnBurst('complete', target.alembic.x, target.alembic.y, '#ff4d6d');
+    this._spawnBurst('collision', target.alembic.x, target.alembic.y, '#ffb703');
+    this._syncUI();
+  }
+
+  _triggerLevelComplete() {
+    this._endAllDrags();
+    this.state = GAME_STATES.LEVEL_COMPLETE;
+    this.returnStateFromHelp = GAME_STATES.LEVEL_COMPLETE;
+    this.canvas.style.cursor = 'default';
+    for (const target of this.targets) {
+      this._spawnBurst('complete', target.alembic.x, target.alembic.y, PALETTE.gold);
+      this._spawnBurst('complete', target.alembic.x, target.alembic.y, PALETTE.cyan);
+    }
+    this._syncUI();
   }
 
   _formatDuration(seconds) {
@@ -309,31 +413,10 @@ export class Game {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
   }
 
-  _triggerLevelComplete() {
-    this.symmetryNetwork.endDrag();
-    this.nodes.endPointerInteraction();
-    this.state = GAME_STATES.LEVEL_COMPLETE;
-    this.returnStateFromHelp = GAME_STATES.LEVEL_COMPLETE;
-    this.canvas.style.cursor = 'default';
-    this._spawnBurst('complete', this.alembic.x, this.alembic.y, PALETTE.gold);
-    this._spawnBurst('complete', this.alembic.x, this.alembic.y, PALETTE.cyan);
-    this._syncUI();
-  }
-
-  _triggerOverheatFailure() {
-    this.symmetryNetwork.endDrag();
-    this.nodes.endPointerInteraction();
-    this.state = GAME_STATES.OVERHEATED;
-    this.returnStateFromHelp = GAME_STATES.OVERHEATED;
-    this.canvas.style.cursor = 'default';
-    this._spawnBurst('complete', this.alembic.x, this.alembic.y, '#ff4d6d');
-    this._spawnBurst('collision', this.alembic.x, this.alembic.y, '#ffb703');
-    this._syncUI();
-  }
-
   _syncUI() {
     const selectedNode = this.nodes.getSelectedNode();
-    const selectedShard = this.symmetryNetwork.getSelectedShard();
+    const selectedShardCtx = this._getSelectedShardContext();
+    const selectedAlembicCtx = this._getSelectedAlembicContext();
 
     let selectionLabel = 'None';
     let selectionHighlight = false;
@@ -342,43 +425,98 @@ export class Game {
       const meta = selectedNode.getChargeMeta();
       selectionLabel = `${selectedNode.label} (${meta.symbol} ${meta.label})`;
       selectionHighlight = true;
-    } else if (selectedShard) {
-      selectionLabel = selectedShard.isAligned
-        ? `Shard ${selectedShard.label} · Aligned`
-        : selectedShard.snappedPointId
-          ? `Shard ${selectedShard.label} · Snapped`
-          : `Shard ${selectedShard.label}`;
+    } else if (selectedShardCtx) {
+      const { shard } = selectedShardCtx;
+      selectionLabel = shard.isAligned
+        ? `Shard ${shard.label} · Aligned`
+        : shard.snappedPointId
+          ? `Shard ${shard.label} · Snapped`
+          : `Shard ${shard.label}`;
       selectionHighlight = true;
-    } else if (this.alembic.isSelected) {
-      selectionLabel = 'Alembic Core';
+    } else if (selectedAlembicCtx) {
+      selectionLabel = selectedAlembicCtx.alembic.label;
       selectionHighlight = true;
     }
 
+    const totalShards = this.targets.reduce((acc, t) => acc + t.symmetryNetwork.shards.length, 0);
+    const totalSnapped = this.targets.reduce((acc, t) => acc + t.symmetryNetwork.snappedCount, 0);
+    const avgAlignment = Math.round(
+      this.targets.reduce((acc, t) => acc + t.symmetryNetwork.alignmentPercent, 0) /
+        Math.max(1, this.targets.length)
+    );
+
+    const targetA = this.targets[0];
+    const targetB = this.targets[1] ?? null;
+
+    const heatDisplay = targetB
+      ? `A: ${targetA.heat.getHeatPercent()}% (${targetA.heat.getCelsius()}°C) · B: ${targetB.heat.getHeatPercent()}% (${targetB.heat.getCelsius()}°C)`
+      : `${targetA.heat.getHeatPercent()}% · ${targetA.heat.getCelsius()}°C (${targetA.heat.getThresholdLabel()})`;
+
     this.ui.syncState(this.state, this.returnStateFromHelp);
     this.ui.updateHud({
+      levelId: this.currentLevelId,
+      levelTitle: this.level.title,
+      hasTutorial: Boolean(this.level.hasTutorial),
+      isDualTarget: this.targets.length > 1,
+      activeTargetId: this.targets[this.activeTargetIndex]?.id ?? 'target-a',
       selectionLabel,
       selectionHighlight,
       hasSelectedNode: selectedNode !== null,
-      alignmentPercent: this.symmetryNetwork.alignmentPercent,
-      isNetworkAligned: this.symmetryNetwork.isNetworkAligned && this.rails.isValid,
-      axisDegrees: this.symmetryNetwork.getAxisDegrees(),
+      alignmentPercent: avgAlignment,
+      totalSnapped,
+      totalShards,
+      isNetworkAligned: this.isPuzzleStateValid(),
       railsValid: this.rails.isValid,
       conflictCount: this.rails.conflicts.length,
-      warningMessage: this.rails.warningMessage,
-      heatPercent: this.heat.getHeatPercent(),
-      heatCelsius: this.heat.getCelsius(),
-      heatState: this.heat.getThresholdState(),
-      heatLabel: this.heat.getThresholdLabel(),
+      heatA: {
+        label: targetB ? 'Flask A' : 'Flask Heat',
+        percent: targetA.heat.getHeatPercent(),
+        celsius: targetA.heat.getCelsius(),
+        state: targetA.heat.getThresholdState(),
+        thresholdLabel: targetA.heat.getThresholdLabel(),
+      },
+      heatB: targetB
+        ? {
+            label: 'Flask B',
+            percent: targetB.heat.getHeatPercent(),
+            celsius: targetB.heat.getCelsius(),
+            state: targetB.heat.getThresholdState(),
+            thresholdLabel: targetB.heat.getThresholdLabel(),
+          }
+        : null,
+      targetAStatus: {
+        purified: targetA.isPurified,
+        snapped: targetA.symmetryNetwork.snappedCount,
+        total: targetA.symmetryNetwork.shards.length,
+        axisDegrees: targetA.symmetryNetwork.getAxisDegrees(),
+        desiredDegrees: targetA.symmetryNetwork.getDesiredAxisDegrees(),
+        axisAligned: targetA.symmetryNetwork.axisAligned,
+        railsValid: this.rails.isValidForTarget(targetA.id),
+      },
+      targetBStatus: targetB
+        ? {
+            purified: targetB.isPurified,
+            snapped: targetB.symmetryNetwork.snappedCount,
+            total: targetB.symmetryNetwork.shards.length,
+            axisDegrees: targetB.symmetryNetwork.getAxisDegrees(),
+            desiredDegrees: targetB.symmetryNetwork.getDesiredAxisDegrees(),
+            axisAligned: targetB.symmetryNetwork.axisAligned,
+            railsValid: this.rails.isValidForTarget(targetB.id),
+          }
+        : null,
       contextMessage: this._getContextualMessage(),
-      levelTitle: this.level.title,
-      tutorial: this.tutorial.getViewState({
-        symmetryNetwork: this.symmetryNetwork,
-        rails: this.rails,
-        heat: this.heat,
-      }),
+      tutorial: this.level.hasTutorial
+        ? this.tutorial.getViewState({
+            symmetryNetwork: targetA.symmetryNetwork,
+            rails: this.rails,
+            heat: targetA.heat,
+          })
+        : null,
+      overheatMessage: `${this.overheatedFlaskLabel ?? targetA.alembic.label} reached 120°C due to unresolved rail conflicts or repeated misalignments. Restart the level to reset thermal equilibrium.`,
       completionStats: {
+        isLevel2: this.currentLevelId === LEVEL_TWO_DUAL_TARGET.id,
         timeText: this._formatDuration(this.levelElapsedTime),
-        heatText: `${this.heat.getHeatPercent()}% · ${this.heat.getCelsius()}°C (${this.heat.getThresholdLabel()})`,
+        heatText: heatDisplay,
       },
     });
   }
@@ -419,7 +557,9 @@ export class Game {
     if (this.state === GAME_STATES.PLAYING) {
       this._updatePlayingState(dt);
     } else if (this.state === GAME_STATES.OVERHEATED) {
-      this.heat.update(dt);
+      for (const target of this.targets) {
+        target.heat.update(dt);
+      }
     }
 
     this.input.endFrame();
@@ -441,8 +581,7 @@ export class Game {
       } else if (
         this.state === GAME_STATES.PLAYING ||
         this.state === GAME_STATES.OVERHEATED ||
-        this.state === GAME_STATES.LEVEL_COMPLETE ||
-        this.state === GAME_STATES.LEVEL2_PLACEHOLDER
+        this.state === GAME_STATES.LEVEL_COMPLETE
       ) {
         this.returnToMenu();
       }
@@ -451,13 +590,9 @@ export class Game {
 
   _updatePlayingState(dt) {
     this.levelElapsedTime += dt;
-    const prevAlignment = this.symmetryNetwork.alignmentPercent;
-    const prevAxis = this.symmetryNetwork.getAxisDegrees();
+
+    const prevSig = this._getStateSignature();
     const prevRailsValid = this.rails.isValid;
-    const prevConflictCount = this.rails.conflicts.length;
-    const prevWarning = this.rails.warningMessage;
-    const prevHeatPercent = this.heat.getHeatPercent();
-    const prevHeatState = this.heat.getThresholdState();
     const prevHadContextNote = this._contextNoteTimer > 0;
 
     if (this._contextNoteTimer > 0) {
@@ -471,45 +606,78 @@ export class Game {
     this.player.setCursor(pointer.x, pointer.y);
 
     const hoveredNode = this.nodes.updateHover(pointer.x, pointer.y, pointer.inside);
-    const hoveredShard = hoveredNode
-      ? null
-      : this.symmetryNetwork.updateHover(pointer.x, pointer.y, pointer.inside);
-    const hoveredAlembic =
-      !hoveredNode &&
-      !hoveredShard &&
-      pointer.inside &&
-      this.alembic.containsPoint(pointer.x, pointer.y);
-    this.alembic.setHovered(hoveredAlembic);
+    let hoveredShard = null;
+    let hoveredAlembic = null;
 
-    // Mouse down: select node, select & drag shard, toggle central Alembic, or deselect all
+    for (const target of this.targets) {
+      if (!hoveredNode && !hoveredShard) {
+        hoveredShard = target.symmetryNetwork.updateHover(pointer.x, pointer.y, pointer.inside);
+      } else {
+        target.symmetryNetwork.updateHover(pointer.x, pointer.y, false);
+      }
+    }
+
+    for (const target of this.targets) {
+      const overAlembic =
+        !hoveredNode &&
+        !hoveredShard &&
+        !hoveredAlembic &&
+        pointer.inside &&
+        target.alembic.containsPoint(pointer.x, pointer.y);
+      target.alembic.setHovered(overAlembic);
+      if (overAlembic) {
+        hoveredAlembic = target.alembic;
+      }
+    }
+
+    // Pointer down selection & drag start
     const click = this.input.consumeClick();
     if (click) {
       const clickedNode = this.nodes.getNodeAt(click.x, click.y);
-      const clickedShard = clickedNode ? null : this.symmetryNetwork.getShardAt(click.x, click.y);
-
       if (clickedNode) {
-        this.symmetryNetwork.deselectAll();
-        this.alembic.setSelected(false);
+        this._deselectAllTargets();
         this.nodes.beginPointerInteraction(clickedNode.id, click.x, click.y);
         this.player.setSelectedEntity(clickedNode.id);
         this.player.recordInteraction();
-      } else if (clickedShard) {
-        this.nodes.deselectAll();
-        this.alembic.setSelected(false);
-        this.symmetryNetwork.beginDrag(clickedShard.id, click.x, click.y);
-        this.player.setSelectedEntity(clickedShard.id);
-        this.player.recordInteraction();
-      } else if (this.alembic.containsPoint(click.x, click.y)) {
-        this.nodes.deselectAll();
-        this.symmetryNetwork.deselectAll();
-        const selected = this.alembic.toggleSelected();
-        this.player.setSelectedEntity(selected ? this.alembic.id : null);
-        this.player.recordInteraction();
       } else {
-        this.nodes.deselectAll();
-        this.symmetryNetwork.deselectAll();
-        this.alembic.setSelected(false);
-        this.player.setSelectedEntity(null);
+        let handled = false;
+        for (let i = 0; i < this.targets.length; i += 1) {
+          const target = this.targets[i];
+          const shard = target.symmetryNetwork.getShardAt(click.x, click.y);
+          if (shard) {
+            this.nodes.deselectAll();
+            this._deselectAllTargets();
+            this.activeTargetIndex = i;
+            target.symmetryNetwork.beginDrag(shard.id, click.x, click.y);
+            this.player.setSelectedEntity(shard.id);
+            this.player.recordInteraction();
+            handled = true;
+            break;
+          }
+        }
+
+        if (!handled) {
+          for (let i = 0; i < this.targets.length; i += 1) {
+            const target = this.targets[i];
+            if (target.alembic.containsPoint(click.x, click.y)) {
+              this.nodes.deselectAll();
+              const wasSelected = target.alembic.isSelected;
+              this._deselectAllTargets();
+              target.alembic.setSelected(!wasSelected);
+              this.activeTargetIndex = i;
+              this.player.setSelectedEntity(!wasSelected ? target.alembic.id : null);
+              this.player.recordInteraction();
+              handled = true;
+              break;
+            }
+          }
+        }
+
+        if (!handled) {
+          this.nodes.deselectAll();
+          this._deselectAllTargets();
+          this.player.setSelectedEntity(null);
+        }
       }
       this._syncUI();
     }
@@ -518,27 +686,35 @@ export class Game {
     if (pointer.isDown) {
       if (this.nodes.draggingNodeId) {
         this.nodes.dragTo(pointer.x, pointer.y);
-      } else if (this.symmetryNetwork.draggingShardId) {
-        this.symmetryNetwork.dragTo(pointer.x, pointer.y);
+      } else {
+        for (const target of this.targets) {
+          if (target.symmetryNetwork.draggingShardId) {
+            target.symmetryNetwork.dragTo(pointer.x, pointer.y);
+          }
+        }
       }
     }
 
-    // Pointer release or blur ends active drag (and cycles charge on node tap)
+    // Pointer release ends drag & checks snap/charge cycle
     const pointerUp = this.input.consumePointerUp();
-    if (
-      pointerUp ||
-      (!pointer.isDown && (this.nodes.draggingNodeId || this.symmetryNetwork.draggingShardId))
-    ) {
+    const anyTargetDragging = this.targets.some((t) => t.symmetryNetwork.draggingShardId !== null);
+    if (pointerUp || (!pointer.isDown && (this.nodes.draggingNodeId || anyTargetDragging))) {
       const nodeResult = this.nodes.endPointerInteraction();
-      const shardResult = this.symmetryNetwork.endDrag();
-      if (nodeResult.ended || shardResult.ended) {
+      let shardEnded = false;
+      for (const target of this.targets) {
+        const res = target.symmetryNetwork.endDrag();
+        if (res.ended) {
+          shardEnded = true;
+        }
+      }
+      if (nodeResult.ended || shardEnded) {
         this.rails.evaluate(this.nodes);
         this._syncUI();
       }
     }
 
     // Cursor styling
-    if (this.nodes.draggingNodeId || this.symmetryNetwork.draggingShardId) {
+    if (this.nodes.draggingNodeId || anyTargetDragging) {
       this.canvas.style.cursor = 'grabbing';
     } else if (hoveredNode || hoveredShard) {
       this.canvas.style.cursor = 'grab';
@@ -548,7 +724,7 @@ export class Game {
       this.canvas.style.cursor = 'default';
     }
 
-    // Arrow keys: fine adjustment of whichever node or shard is currently selected
+    // Arrow keys: fine adjustment for selected node or selected shard
     const dirX =
       (this.input.isKeyDown('ArrowRight') ? 1 : 0) -
       (this.input.isKeyDown('ArrowLeft') ? 1 : 0);
@@ -558,24 +734,36 @@ export class Game {
     const slowHeld = this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
 
     const selectedNode = this.nodes.getSelectedNode();
+    const selectedShardCtx = this._getSelectedShardContext();
+
     if (selectedNode) {
       const nodeSpeed = slowHeld ? NODE_CONFIG.fineAdjustSlowSpeed : NODE_CONFIG.fineAdjustSpeed;
       this.nodes.nudgeSelected(dirX, dirY, dt, nodeSpeed);
-    } else {
+    } else if (selectedShardCtx) {
       const shardSpeed = slowHeld
         ? SYMMETRY_CONFIG.fineAdjustSlowSpeed
         : SYMMETRY_CONFIG.fineAdjustSpeed;
-      this.symmetryNetwork.nudgeSelected(dirX, dirY, dt, shardSpeed);
+      selectedShardCtx.target.symmetryNetwork.nudgeSelected(dirX, dirY, dt, shardSpeed);
     }
 
-    // R key: rotate symmetry axis (Shift+R rotates counter-clockwise)
+    // Q key: switch active crucible axis in Level 2
+    if (this.targets.length > 1 && this.input.wasKeyPressed('KeyQ')) {
+      this.switchActiveTarget();
+    }
+
+    // R key: rotate symmetry axis on active target (or target owning selected shard)
     if (this.input.wasKeyPressed('KeyR')) {
-      const delta = slowHeld ? -SYMMETRY_CONFIG.axisStepRadians : SYMMETRY_CONFIG.axisStepRadians;
-      this.symmetryNetwork.rotateAxis(delta);
-      this.player.recordInteraction();
+      const axisTarget = selectedShardCtx?.target ?? this.targets[this.activeTargetIndex];
+      if (axisTarget) {
+        const delta = slowHeld
+          ? -axisTarget.symmetryNetwork.axisStepRadians
+          : axisTarget.symmetryNetwork.axisStepRadians;
+        axisTarget.symmetryNetwork.rotateAxis(delta);
+        this.player.recordInteraction();
+      }
     }
 
-    // Node charge keyboard controls (C, Space/Enter when node selected, or 1/2/3 direct charge)
+    // Node charge keyboard controls
     const activeTag = document.activeElement?.tagName;
     const isButtonFocused = activeTag === 'BUTTON' || activeTag === 'A';
     if (selectedNode) {
@@ -597,42 +785,50 @@ export class Game {
         this.rails.evaluate(this.nodes);
         this._syncUI();
       }
-    } else if (!isButtonFocused && !this.symmetryNetwork.getSelectedShard()) {
+    } else if (!isButtonFocused && !selectedShardCtx) {
       if (this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter')) {
-        const selected = this.alembic.toggleSelected();
-        this.player.setSelectedEntity(selected ? this.alembic.id : null);
-        this.player.recordInteraction();
-        this._syncUI();
+        const activeTarget = this.targets[this.activeTargetIndex];
+        if (activeTarget) {
+          const selected = activeTarget.alembic.toggleSelected();
+          this.player.setSelectedEntity(selected ? activeTarget.alembic.id : null);
+          this.player.recordInteraction();
+          this._syncUI();
+        }
       }
     }
 
-    this.alembic.update(dt);
-    this.symmetryNetwork.update(dt);
+    // Update entities & rails
     this.nodes.update(dt);
     this.rails.update(dt, this.nodes);
-
-    if (!prevRailsValid && this.rails.isValid) {
-      this._setContextNote('Rail conflict cleared — flask cooling.', 2.5);
+    for (const target of this.targets) {
+      target.alembic.update(dt);
+      target.symmetryNetwork.update(dt);
     }
 
-    // Spawn burst particles and route discrete thermal events (with cooldowns)
-    for (const effect of this.symmetryNetwork.consumeEffects()) {
-      if (effect.type === 'snap') {
-        this.heat.applyCoolingRelief();
-        this._setContextNote('Shard locked into symmetry socket — cooling vessel.', 2.0);
-        this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
-      } else if (effect.type === 'misaligned') {
-        const applied = this.heat.registerEvent(
-          'shard_misaligned',
-          HEAT_CONFIG.impulses.shardMisaligned,
-          HEAT_CONFIG.cooldowns.shardMisaligned
-        );
-        if (applied) {
-          this._setContextNote('Misaligned shard release increased flask heat.', 2.2);
-          this._spawnBurst('collision', effect.x, effect.y, '#ffb703');
+    if (!prevRailsValid && this.rails.isValid) {
+      this._setContextNote('All rail conflicts cleared — flasks cooling.', 2.4);
+    }
+
+    // Route shard/alembic effects per target
+    for (const target of this.targets) {
+      for (const effect of target.symmetryNetwork.consumeEffects()) {
+        if (effect.type === 'snap') {
+          target.heat.applyCoolingRelief();
+          this._setContextNote(`${target.label} shard locked — cooling ${target.alembic.label}.`, 1.8);
+          this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
+        } else if (effect.type === 'misaligned') {
+          const applied = target.heat.registerEvent(
+            'shard_misaligned',
+            this.level.heatConfig.impulses.shardMisaligned,
+            this.level.heatConfig.cooldowns.shardMisaligned
+          );
+          if (applied) {
+            this._setContextNote(`Misaligned shard on ${target.label} increased flask heat.`, 2.0);
+            this._spawnBurst('collision', effect.x, effect.y, '#ffb703');
+          }
+        } else {
+          this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
         }
-      } else {
-        this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
       }
     }
 
@@ -643,54 +839,80 @@ export class Game {
     for (const effect of this.rails.consumeEffects()) {
       this._spawnBurst(effect.type, effect.x, effect.y, effect.color);
       if (effect.type === 'collision') {
-        this.heat.registerEvent(
-          'rail_conflict',
-          HEAT_CONFIG.impulses.railConflict,
-          HEAT_CONFIG.cooldowns.railConflict
-        );
+        for (const target of this.targets) {
+          if (effect.targetId === target.id || effect.targetId === 'both') {
+            target.heat.registerEvent(
+              'rail_conflict',
+              this.level.heatConfig.impulses.railConflict,
+              this.level.heatConfig.cooldowns.railConflict
+            );
+          }
+        }
       }
     }
 
-    this.heat.update(dt, {
-      railsValid: this.rails.isValid,
-      isHarmonized: this.isPuzzleStateValid(),
-      maxHeatCap: this.tutorial.getThermalCap(),
-    });
+    // Update target purification status and heat systems
+    this._evaluateTargetPurification();
+    const maxHeatCap = this.level.hasTutorial ? this.tutorial.getThermalCap() : 100;
 
-    if (this.heat.isOverheated) {
-      this._triggerOverheatFailure();
-      return;
+    for (const target of this.targets) {
+      target.heat.update(dt, {
+        railsValid: this.rails.isValidForTarget(target.id),
+        isHarmonized: target.isPurified,
+        maxHeatCap,
+      });
+
+      if (target.heat.isOverheated) {
+        this._triggerOverheatFailure(target);
+        return;
+      }
     }
 
-    const tutorialResult = this.tutorial.update(dt, {
-      symmetryNetwork: this.symmetryNetwork,
-      nodes: this.nodes,
-      rails: this.rails,
-      heat: this.heat,
-    });
+    // Level 1 tutorial or Level 2 dual-target completion
+    if (this.level.hasTutorial) {
+      const primary = this.targets[0];
+      const tutorialResult = this.tutorial.update(dt, {
+        symmetryNetwork: primary.symmetryNetwork,
+        nodes: this.nodes,
+        rails: this.rails,
+        heat: primary.heat,
+      });
 
-    if (tutorialResult.stepAdvanced) {
-      this._spawnBurst('axis', this.alembic.x, this.alembic.y, PALETTE.gold);
+      if (tutorialResult.stepAdvanced) {
+        this._spawnBurst('axis', primary.alembic.x, primary.alembic.y, PALETTE.gold);
+        this._syncUI();
+      }
+
+      if (tutorialResult.levelCompleted) {
+        this._triggerLevelComplete();
+        return;
+      }
+    } else {
+      const allPurified = this.targets.length > 0 && this.targets.every((t) => t.isPurified);
+      if (allPurified) {
+        this._dualPurifyHoldTimer += dt;
+        if (this._dualPurifyHoldTimer >= 0.45) {
+          this._triggerLevelComplete();
+          return;
+        }
+      } else {
+        this._dualPurifyHoldTimer = 0;
+      }
+    }
+
+    if (prevSig !== this._getStateSignature() || (prevHadContextNote && this._contextNoteTimer === 0)) {
       this._syncUI();
     }
+  }
 
-    if (tutorialResult.levelCompleted) {
-      this._triggerLevelComplete();
-      return;
-    }
-
-    if (
-      this.symmetryNetwork.alignmentPercent !== prevAlignment ||
-      this.symmetryNetwork.getAxisDegrees() !== prevAxis ||
-      this.rails.isValid !== prevRailsValid ||
-      this.rails.conflicts.length !== prevConflictCount ||
-      this.rails.warningMessage !== prevWarning ||
-      this.heat.getHeatPercent() !== prevHeatPercent ||
-      this.heat.getThresholdState() !== prevHeatState ||
-      (prevHadContextNote && this._contextNoteTimer === 0)
-    ) {
-      this._syncUI();
-    }
+  _getStateSignature() {
+    const targetSig = this.targets
+      .map(
+        (t) =>
+          `${t.symmetryNetwork.alignmentPercent}:${t.symmetryNetwork.snappedCount}:${t.symmetryNetwork.getAxisDegrees()}:${t.heat.getHeatPercent()}:${t.heat.getThresholdState()}:${t.isPurified}`
+      )
+      .join('|');
+    return `${targetSig}::${this.rails.isValid}:${this.rails.conflicts.length}:${this.rails.warningMessage}:${this.activeTargetIndex}`;
   }
 
   _spawnBurst(type, x, y, color) {
@@ -756,14 +978,13 @@ export class Game {
       elapsedTime: this.elapsedTime,
       particles: this.particles,
       burstParticles: this.burstParticles,
-      alembic: this.alembic,
-      symmetryNetwork: this.symmetryNetwork,
+      targets: this.targets,
+      activeTargetIndex: this.activeTargetIndex,
       player: this.player,
       nodes: this.nodes.getAll(),
       rails: this.rails.getAll(),
       railNetwork: this.rails,
       isPuzzleStateValid: this.isPuzzleStateValid(),
-      heat: this.heat,
     });
   }
 

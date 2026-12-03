@@ -31,20 +31,39 @@
         <div class="hud-cluster hud-telemetry">
           <div id="hud-heat-pill" class="telemetry-pill telemetry-heat is-safe">
             <div class="heat-header-row">
-              <span class="telemetry-label">Flask Heat</span>
+              <span id="hud-heat-label" class="telemetry-label">Flask Heat</span>
               <span id="hud-heat-value" class="telemetry-value">0% · 20°C</span>
               <span id="hud-heat-state" class="heat-state-tag">Safe</span>
             </div>
             <div
               class="heat-meter-track"
               role="progressbar"
-              aria-label="Flask Heat Percentage"
+              aria-label="Flask A Heat Percentage"
               aria-valuemin="0"
               aria-valuemax="100"
               aria-valuenow="0"
               id="hud-heat-progressbar"
             >
               <div id="hud-heat-fill" class="heat-meter-fill"></div>
+            </div>
+          </div>
+
+          <div id="hud-heat-b-pill" class="telemetry-pill telemetry-heat is-safe is-hidden">
+            <div class="heat-header-row">
+              <span id="hud-heat-b-label" class="telemetry-label">Flask B</span>
+              <span id="hud-heat-b-value" class="telemetry-value">0% · 20°C</span>
+              <span id="hud-heat-b-state" class="heat-state-tag">Safe</span>
+            </div>
+            <div
+              class="heat-meter-track"
+              role="progressbar"
+              aria-label="Flask B Heat Percentage"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              id="hud-heat-b-progressbar"
+            >
+              <div id="hud-heat-b-fill" class="heat-meter-fill"></div>
             </div>
           </div>
 
@@ -117,6 +136,16 @@
         </div>
       </aside>
 
+      <!-- Level 2 Dual-Target Objective Progress Strip -->
+      <aside id="dual-target-panel" class="dual-target-panel is-hidden" aria-live="polite">
+        <span id="dual-progress-label" class="dual-progress-label">0 / 2 Targets</span>
+        <span id="dual-target-a-pill" class="chk-pill">Target A · In Progress</span>
+        <span id="dual-target-b-pill" class="chk-pill">Target B · In Progress</span>
+        <button id="btn-switch-target" type="button" class="btn btn-ghost btn-xs">
+          Switch Axis (Q)
+        </button>
+      </aside>
+
       <!-- In-Game Bottom Hint Bar -->
       <footer id="game-hint-bar" class="game-hint-bar is-hidden">
         <span>Drag shards · <kbd>R</kbd> rotate axis · <kbd>C</kbd> cycle charge · <kbd>Esc</kbd> menu</span>
@@ -138,7 +167,11 @@
           <nav class="menu-actions" aria-label="Main Menu">
             <button id="btn-play" type="button" class="btn btn-primary btn-lg">
               <span class="btn-ornament" aria-hidden="true">✦</span>
-              <span>Play</span>
+              <span>Level 1 · Guided Tutorial</span>
+            </button>
+            <button id="btn-play-level2" type="button" class="btn btn-secondary btn-lg">
+              <span class="btn-ornament" aria-hidden="true">✧</span>
+              <span>Level 2 · Dual-Target Challenge</span>
             </button>
             <button id="btn-help" type="button" class="btn btn-secondary btn-lg">
               <span class="btn-ornament" aria-hidden="true">◈</span>
@@ -147,7 +180,7 @@
           </nav>
 
           <div class="menu-footer">
-            <span class="version-badge">Phase 05 · Level 1 Guided Tutorial</span>
+            <span class="version-badge">Phase 06 · Level 2 Dual-Target Challenge</span>
           </div>
         </div>
       </main>
@@ -203,8 +236,8 @@
                     <span class="control-desc">Fine-tune the selected shard or node position.</span>
                   </li>
                   <li>
-                    <span class="control-key"><kbd>R</kbd> (+ <kbd>Shift</kbd>)</span>
-                    <span class="control-desc">Rotate the symmetry axis (<kbd>Shift+R</kbd> reverses).</span>
+                    <span class="control-key"><kbd>R</kbd> / <kbd>Q</kbd></span>
+                    <span class="control-desc">Rotate the active symmetry axis (<kbd>Shift+R</kbd> reverses). Press <kbd>Q</kbd> in Level 2 to switch between Flask A and Flask B.</span>
                   </li>
                   <li>
                     <span class="control-key"><kbd>H</kbd> / <kbd>Esc</kbd></span>
@@ -259,7 +292,7 @@
         </div>
       </section>
 
-      <!-- Level 1 Complete Modal -->
+      <!-- Level Complete Modal (Level 1 & Level 2) -->
       <section
         id="level-complete-modal"
         class="overlay-screen level-complete-modal is-hidden"
@@ -268,9 +301,9 @@
         aria-labelledby="complete-title"
       >
         <div class="modal-card complete-card">
-          <p class="modal-eyebrow complete-eyebrow">Pure Elixir Isolated</p>
+          <p id="complete-eyebrow" class="modal-eyebrow complete-eyebrow">Pure Elixir Isolated</p>
           <h2 id="complete-title" class="modal-title complete-title">Level 1 Complete</h2>
-          <p class="complete-subtitle">
+          <p id="complete-subtitle" class="complete-subtitle">
             The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.
           </p>
 
@@ -287,34 +320,12 @@
 
           <div class="overheat-actions">
             <button id="btn-complete-continue" type="button" class="btn btn-primary btn-lg">
-              Continue
+              Continue to Level 2
             </button>
             <button id="btn-complete-replay" type="button" class="btn btn-secondary btn-lg">
               Replay
             </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Level 2 Placeholder Modal -->
-      <section
-        id="level2-placeholder-modal"
-        class="overlay-screen level2-modal is-hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="level2-title"
-      >
-        <div class="modal-card complete-card">
-          <p class="modal-eyebrow">Next Chamber</p>
-          <h2 id="level2-title" class="modal-title">Level 2 · Coming Soon</h2>
-          <p class="complete-subtitle">
-            Chamber 02 will introduce multi-ring symmetry lattices and higher thermal flux in future development phases.
-          </p>
-          <div class="overheat-actions">
-            <button id="btn-level2-replay" type="button" class="btn btn-primary btn-lg">
-              Replay Level 1
-            </button>
-            <button id="btn-level2-menu" type="button" class="btn btn-secondary btn-lg">
+            <button id="btn-complete-menu" type="button" class="btn btn-ghost btn-lg">
               Main Menu
             </button>
           </div>

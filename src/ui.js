@@ -1,15 +1,18 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
 
 /**
- * Manages DOM screens, buttons, Phase 04 HUD telemetry, Phase 05 tutorial panel,
- * Level Complete / Level 2 placeholder modals, and error fallback views.
+ * Manages DOM screens, buttons, Phase 04/06 HUD telemetry (single & dual heat meters),
+ * Phase 05 tutorial panel, Level 2 dual-target objective strip, Level Complete modal,
+ * and error fallback views.
  */
 export class UIManager {
   /**
    * @param {object} callbacks
-   * @param {() => void} callbacks.onPlay
+   * @param {() => void} callbacks.onPlayLevel1
+   * @param {() => void} callbacks.onPlayLevel2
    * @param {() => void} [callbacks.onReset]
    * @param {() => void} [callbacks.onCycleCharge]
+   * @param {() => void} [callbacks.onSwitchTarget]
    * @param {() => void} [callbacks.onSkipTutorial]
    * @param {() => void} [callbacks.onContinueLevel]
    * @param {() => void} callbacks.onOpenHelp
@@ -24,14 +27,15 @@ export class UIManager {
       helpModal: document.getElementById('help-modal'),
       overheatModal: document.getElementById('overheat-modal'),
       levelCompleteModal: document.getElementById('level-complete-modal'),
-      level2PlaceholderModal: document.getElementById('level2-placeholder-modal'),
       gameHud: document.getElementById('game-hud'),
       gameHintBar: document.getElementById('game-hint-bar'),
       tutorialPanel: document.getElementById('tutorial-panel'),
+      dualTargetPanel: document.getElementById('dual-target-panel'),
       errorFallback: document.getElementById('error-fallback'),
       errorMessage: document.getElementById('error-message'),
 
       btnPlay: document.getElementById('btn-play'),
+      btnPlayLevel2: document.getElementById('btn-play-level2'),
       btnHelp: document.getElementById('btn-help'),
       btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
       btnHudReset: document.getElementById('btn-hud-reset'),
@@ -42,10 +46,10 @@ export class UIManager {
       btnOverheatRestart: document.getElementById('btn-overheat-restart'),
       btnOverheatMenu: document.getElementById('btn-overheat-menu'),
       btnSkipTutorial: document.getElementById('btn-skip-tutorial'),
+      btnSwitchTarget: document.getElementById('btn-switch-target'),
       btnCompleteContinue: document.getElementById('btn-complete-continue'),
       btnCompleteReplay: document.getElementById('btn-complete-replay'),
-      btnLevel2Replay: document.getElementById('btn-level2-replay'),
-      btnLevel2Menu: document.getElementById('btn-level2-menu'),
+      btnCompleteMenu: document.getElementById('btn-complete-menu'),
 
       hudSelectionStatus: document.getElementById('hud-selection-status'),
       hudAlignmentPercent: document.getElementById('hud-alignment-percent'),
@@ -53,10 +57,18 @@ export class UIManager {
       hudPhaseLabel: document.getElementById('hud-phase-label'),
 
       hudHeatPill: document.getElementById('hud-heat-pill'),
+      hudHeatLabel: document.getElementById('hud-heat-label'),
       hudHeatValue: document.getElementById('hud-heat-value'),
       hudHeatState: document.getElementById('hud-heat-state'),
       hudHeatFill: document.getElementById('hud-heat-fill'),
       hudHeatProgressbar: document.getElementById('hud-heat-progressbar'),
+
+      hudHeatBPill: document.getElementById('hud-heat-b-pill'),
+      hudHeatBLabel: document.getElementById('hud-heat-b-label'),
+      hudHeatBValue: document.getElementById('hud-heat-b-value'),
+      hudHeatBState: document.getElementById('hud-heat-b-state'),
+      hudHeatBFill: document.getElementById('hud-heat-b-fill'),
+      hudHeatBProgressbar: document.getElementById('hud-heat-b-progressbar'),
 
       hudContextBanner: document.getElementById('hud-context-banner'),
       hudContextBadge: document.getElementById('hud-context-badge'),
@@ -71,9 +83,20 @@ export class UIManager {
       chkRails: document.getElementById('chk-rails'),
       chkHeat: document.getElementById('chk-heat'),
 
+      dualProgressLabel: document.getElementById('dual-progress-label'),
+      dualTargetAPill: document.getElementById('dual-target-a-pill'),
+      dualTargetBPill: document.getElementById('dual-target-b-pill'),
+
+      overheatMessage: document.getElementById('overheat-message'),
+      completeEyebrow: document.getElementById('complete-eyebrow'),
+      completeTitle: document.getElementById('complete-title'),
+      completeSubtitle: document.getElementById('complete-subtitle'),
       completeTime: document.getElementById('complete-time'),
       completeHeat: document.getElementById('complete-heat'),
     };
+
+    this._hasTutorial = true;
+    this._isDualTarget = false;
 
     this._validateElements();
     this._bindEvents();
@@ -85,10 +108,11 @@ export class UIManager {
       'helpModal',
       'overheatModal',
       'levelCompleteModal',
-      'level2PlaceholderModal',
       'gameHud',
       'tutorialPanel',
+      'dualTargetPanel',
       'btnPlay',
+      'btnPlayLevel2',
       'btnHelp',
       'btnHudCycleCharge',
       'btnHudReset',
@@ -99,10 +123,10 @@ export class UIManager {
       'btnOverheatRestart',
       'btnOverheatMenu',
       'btnSkipTutorial',
+      'btnSwitchTarget',
       'btnCompleteContinue',
       'btnCompleteReplay',
-      'btnLevel2Replay',
-      'btnLevel2Menu',
+      'btnCompleteMenu',
     ];
 
     for (const key of requiredKeys) {
@@ -114,7 +138,11 @@ export class UIManager {
 
   _bindEvents() {
     this.elements.btnPlay.addEventListener('click', () => {
-      this.callbacks.onPlay?.();
+      this.callbacks.onPlayLevel1?.();
+    });
+
+    this.elements.btnPlayLevel2.addEventListener('click', () => {
+      this.callbacks.onPlayLevel2?.();
     });
 
     this.elements.btnHelp.addEventListener('click', () => {
@@ -141,6 +169,10 @@ export class UIManager {
       this.callbacks.onSkipTutorial?.();
     });
 
+    this.elements.btnSwitchTarget.addEventListener('click', () => {
+      this.callbacks.onSwitchTarget?.();
+    });
+
     this.elements.btnHelpBack.addEventListener('click', () => {
       this.callbacks.onCloseHelp?.();
     });
@@ -165,11 +197,7 @@ export class UIManager {
       this.callbacks.onReset?.();
     });
 
-    this.elements.btnLevel2Replay.addEventListener('click', () => {
-      this.callbacks.onReset?.();
-    });
-
-    this.elements.btnLevel2Menu.addEventListener('click', () => {
+    this.elements.btnCompleteMenu.addEventListener('click', () => {
       this.callbacks.onReturnToMenu?.();
     });
 
@@ -190,7 +218,6 @@ export class UIManager {
     const isPlaying = state === GAME_STATES.PLAYING;
     const isOverheated = state === GAME_STATES.OVERHEATED;
     const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
-    const isLevel2Placeholder = state === GAME_STATES.LEVEL2_PLACEHOLDER;
     const isHelp = state === GAME_STATES.HELP;
 
     const showMenu = isMenu || (isHelp && underlyingState === GAME_STATES.MENU);
@@ -205,43 +232,54 @@ export class UIManager {
 
     this.elements.mainMenu.classList.toggle('is-hidden', !showMenu);
     this.elements.gameHud.classList.toggle('is-hidden', !showHud);
-    this.elements.gameHintBar?.classList.toggle('is-hidden', !isPlaying);
-    this.elements.tutorialPanel.classList.toggle('is-hidden', !isPlaying);
+    this.elements.gameHintBar?.classList.toggle('is-hidden', !(isPlaying && this._hasTutorial));
+    this.elements.tutorialPanel.classList.toggle('is-hidden', !(isPlaying && this._hasTutorial));
+    this.elements.dualTargetPanel.classList.toggle('is-hidden', !(isPlaying && this._isDualTarget));
     this.elements.overheatModal.classList.toggle('is-hidden', !isOverheated);
     this.elements.levelCompleteModal.classList.toggle('is-hidden', !isLevelComplete);
-    this.elements.level2PlaceholderModal.classList.toggle('is-hidden', !isLevel2Placeholder);
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
   }
 
   /**
-   * Updates HUD telemetry, tutorial panel, and completion stats safely.
+   * Updates HUD telemetry, dual heat meters, tutorial/dual panels, and completion modal.
    * @param {object} telemetry
    */
   updateHud({
+    levelTitle,
+    hasTutorial,
+    isDualTarget,
+    activeTargetId,
     selectionLabel,
     selectionHighlight,
     hasSelectedNode,
     alignmentPercent,
+    totalSnapped,
+    totalShards,
     isNetworkAligned,
     railsValid,
     conflictCount,
-    heatPercent,
-    heatCelsius,
-    heatState,
-    heatLabel,
+    heatA,
+    heatB,
+    targetAStatus,
+    targetBStatus,
     contextMessage,
-    levelTitle,
     tutorial,
+    overheatMessage,
     completionStats,
   }) {
+    this._hasTutorial = Boolean(hasTutorial);
+    this._isDualTarget = Boolean(isDualTarget);
+
     if (this.elements.hudSelectionStatus) {
       this.elements.hudSelectionStatus.textContent = selectionLabel ?? 'None';
       this.elements.hudSelectionStatus.classList.toggle('is-selected', Boolean(selectionHighlight));
     }
 
     if (this.elements.hudAlignmentPercent) {
-      this.elements.hudAlignmentPercent.textContent = `${alignmentPercent ?? 0}%`;
+      this.elements.hudAlignmentPercent.textContent = isDualTarget
+        ? `${totalSnapped}/${totalShards} (${alignmentPercent ?? 0}%)`
+        : `${alignmentPercent ?? 0}%`;
       this.elements.hudAlignmentPercent.classList.toggle('is-selected', Boolean(isNetworkAligned));
     }
 
@@ -253,12 +291,75 @@ export class UIManager {
       this.elements.hudRailStatus.classList.toggle('is-selected', Boolean(railsValid));
     }
 
-    this._updateHeatMeter({ heatPercent, heatCelsius, heatState, heatLabel });
-    this._updateContextBanner({ railsValid, heatState, contextMessage });
-    if (tutorial) {
+    if (heatA) {
+      this._updateSingleHeatMeter(
+        {
+          pill: this.elements.hudHeatPill,
+          label: this.elements.hudHeatLabel,
+          value: this.elements.hudHeatValue,
+          stateTag: this.elements.hudHeatState,
+          fill: this.elements.hudHeatFill,
+          progressbar: this.elements.hudHeatProgressbar,
+        },
+        heatA
+      );
+    }
+
+    this.elements.hudHeatBPill?.classList.toggle('is-hidden', !heatB);
+    if (heatB) {
+      this._updateSingleHeatMeter(
+        {
+          pill: this.elements.hudHeatBPill,
+          label: this.elements.hudHeatBLabel,
+          value: this.elements.hudHeatBValue,
+          stateTag: this.elements.hudHeatBState,
+          fill: this.elements.hudHeatBFill,
+          progressbar: this.elements.hudHeatBProgressbar,
+        },
+        heatB
+      );
+    }
+
+    const worstHeatState = this._pickWorstHeatState(heatA?.state, heatB?.state);
+    this._updateContextBanner({ railsValid, heatState: worstHeatState, contextMessage });
+
+    if (tutorial && hasTutorial) {
       this._updateTutorialPanel(tutorial);
     }
+
+    if (isDualTarget && targetAStatus && targetBStatus) {
+      this._updateDualTargetPanel({
+        activeTargetId,
+        targetAStatus,
+        targetBStatus,
+      });
+    }
+
+    if (overheatMessage && this.elements.overheatMessage) {
+      this.elements.overheatMessage.textContent = overheatMessage;
+    }
+
     if (completionStats) {
+      const isLevel2 = Boolean(completionStats.isLevel2);
+      if (this.elements.completeTitle) {
+        this.elements.completeTitle.textContent = isLevel2 ? 'Level 2 Complete' : 'Level 1 Complete';
+      }
+      if (this.elements.completeEyebrow) {
+        this.elements.completeEyebrow.textContent = isLevel2
+          ? 'Dual Elixirs Purified'
+          : 'Pure Elixir Isolated';
+      }
+      if (this.elements.completeSubtitle) {
+        this.elements.completeSubtitle.textContent = isLevel2
+          ? 'Both Target A and Target B crucibles are harmonized, split rail lanes are balanced, and twin elixirs are purified.'
+          : 'The stained-glass lattice is harmonized, rail conduits are balanced, and the pure elixir is distilled.';
+      }
+      if (this.elements.btnCompleteContinue) {
+        this.elements.btnCompleteContinue.classList.toggle('is-hidden', isLevel2);
+      }
+      if (this.elements.btnCompleteReplay) {
+        this.elements.btnCompleteReplay.textContent = isLevel2 ? 'Replay Level 2' : 'Replay';
+      }
       if (this.elements.completeTime) {
         this.elements.completeTime.textContent = completionStats.timeText;
       }
@@ -272,6 +373,48 @@ export class UIManager {
     if (this.elements.hudPhaseLabel && levelTitle) {
       this.elements.hudPhaseLabel.textContent = levelTitle;
     }
+  }
+
+  _pickWorstHeatState(stateA, stateB) {
+    const rank = {
+      [HEAT_STATES.SAFE]: 0,
+      [HEAT_STATES.WARNING]: 1,
+      [HEAT_STATES.CRITICAL]: 2,
+      [HEAT_STATES.OVERHEATED]: 3,
+    };
+    const rA = rank[stateA] ?? 0;
+    const rB = rank[stateB] ?? 0;
+    return rB > rA ? stateB : stateA;
+  }
+
+  _updateDualTargetPanel({ activeTargetId, targetAStatus, targetBStatus }) {
+    const purifiedCount = (targetAStatus.purified ? 1 : 0) + (targetBStatus.purified ? 1 : 0);
+    if (this.elements.dualProgressLabel) {
+      this.elements.dualProgressLabel.textContent = `${purifiedCount} / 2 Targets Purified`;
+    }
+
+    const activeMarkerA = activeTargetId === 'target-a' ? '★ ' : '';
+    const activeMarkerB = activeTargetId === 'target-b' ? '★ ' : '';
+
+    const textA = targetAStatus.purified
+      ? `${activeMarkerA}Target A · Purified ✓`
+      : `${activeMarkerA}Target A · ${targetAStatus.snapped}/${targetAStatus.total} · ${targetAStatus.axisDegrees}°/${targetAStatus.desiredDegrees}°`;
+    const textB = targetBStatus.purified
+      ? `${activeMarkerB}Target B · Purified ✓`
+      : `${activeMarkerB}Target B · ${targetBStatus.snapped}/${targetBStatus.total} · ${targetBStatus.axisDegrees}°/${targetBStatus.desiredDegrees}°`;
+
+    this._setChecklistPill(
+      this.elements.dualTargetAPill,
+      textA,
+      targetAStatus.purified,
+      !targetAStatus.railsValid
+    );
+    this._setChecklistPill(
+      this.elements.dualTargetBPill,
+      textB,
+      targetBStatus.purified,
+      !targetBStatus.railsValid
+    );
   }
 
   _updateTutorialPanel(tutorial) {
@@ -322,37 +465,41 @@ export class UIManager {
     el.classList.toggle('is-alert', Boolean(isAlert));
   }
 
-  _updateHeatMeter({ heatPercent, heatCelsius, heatState, heatLabel }) {
-    const pct = Math.max(0, Math.min(100, heatPercent ?? 0));
-    const celsius = heatCelsius ?? 20;
-    const state = heatState ?? HEAT_STATES.SAFE;
+  _updateSingleHeatMeter(dom, heatInfo) {
+    const pct = Math.max(0, Math.min(100, heatInfo.percent ?? 0));
+    const celsius = heatInfo.celsius ?? 20;
+    const state = heatInfo.state ?? HEAT_STATES.SAFE;
 
-    if (this.elements.hudHeatValue) {
-      this.elements.hudHeatValue.textContent = `${pct}% · ${celsius}°C`;
-      this.elements.hudHeatValue.classList.toggle(
+    if (dom.label && heatInfo.label) {
+      dom.label.textContent = heatInfo.label;
+    }
+
+    if (dom.value) {
+      dom.value.textContent = `${pct}% · ${celsius}°C`;
+      dom.value.classList.toggle(
         'is-error',
         state === HEAT_STATES.CRITICAL || state === HEAT_STATES.OVERHEATED
       );
-      this.elements.hudHeatValue.classList.toggle('is-selected', state === HEAT_STATES.WARNING);
+      dom.value.classList.toggle('is-selected', state === HEAT_STATES.WARNING);
     }
 
-    if (this.elements.hudHeatState) {
-      this.elements.hudHeatState.textContent = heatLabel ?? 'Safe';
+    if (dom.stateTag) {
+      dom.stateTag.textContent = heatInfo.thresholdLabel ?? 'Safe';
     }
 
-    if (this.elements.hudHeatFill) {
-      this.elements.hudHeatFill.style.width = `${pct}%`;
+    if (dom.fill) {
+      dom.fill.style.width = `${pct}%`;
     }
 
-    if (this.elements.hudHeatProgressbar) {
-      this.elements.hudHeatProgressbar.setAttribute('aria-valuenow', String(pct));
+    if (dom.progressbar) {
+      dom.progressbar.setAttribute('aria-valuenow', String(pct));
     }
 
-    if (this.elements.hudHeatPill) {
-      this.elements.hudHeatPill.classList.toggle('is-safe', state === HEAT_STATES.SAFE);
-      this.elements.hudHeatPill.classList.toggle('is-warning', state === HEAT_STATES.WARNING);
-      this.elements.hudHeatPill.classList.toggle('is-critical', state === HEAT_STATES.CRITICAL);
-      this.elements.hudHeatPill.classList.toggle('is-overheated', state === HEAT_STATES.OVERHEATED);
+    if (dom.pill) {
+      dom.pill.classList.toggle('is-safe', state === HEAT_STATES.SAFE);
+      dom.pill.classList.toggle('is-warning', state === HEAT_STATES.WARNING);
+      dom.pill.classList.toggle('is-critical', state === HEAT_STATES.CRITICAL);
+      dom.pill.classList.toggle('is-overheated', state === HEAT_STATES.OVERHEATED);
     }
   }
 
@@ -391,8 +538,8 @@ export class UIManager {
     this.elements.helpModal?.classList.add('is-hidden');
     this.elements.overheatModal?.classList.add('is-hidden');
     this.elements.levelCompleteModal?.classList.add('is-hidden');
-    this.elements.level2PlaceholderModal?.classList.add('is-hidden');
     this.elements.tutorialPanel?.classList.add('is-hidden');
+    this.elements.dualTargetPanel?.classList.add('is-hidden');
     this.elements.hudContextBanner?.classList.add('is-hidden');
     this.elements.errorFallback?.classList.remove('is-hidden');
   }

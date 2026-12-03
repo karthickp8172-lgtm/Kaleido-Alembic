@@ -79,27 +79,40 @@ export class Renderer {
     this._drawRoseWindow(ctx, scene.elapsedTime, showChamber);
     this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime);
 
-    if (showChamber && scene.symmetryNetwork) {
-      this._drawSymmetryLattice(ctx, scene.symmetryNetwork, scene.elapsedTime);
+    const targets = scene.targets ?? [];
+    if (showChamber && targets.length > 0) {
+      const isDualTarget = targets.length > 1;
+      for (const target of targets) {
+        this._drawSymmetryLattice(ctx, target.symmetryNetwork, scene.elapsedTime);
+      }
       this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime);
-      this._drawSymmetryAxis(ctx, scene.symmetryNetwork, scene.elapsedTime);
-      this._drawAlembic(
-        ctx,
-        scene.alembic,
-        scene.symmetryNetwork,
-        scene.elapsedTime,
-        scene.isPuzzleStateValid,
-        scene.heat
-      );
-      this._drawAlignmentIndicator(
-        ctx,
-        scene.alembic,
-        scene.symmetryNetwork,
-        scene.elapsedTime,
-        scene.isPuzzleStateValid
-      );
+      for (let i = 0; i < targets.length; i += 1) {
+        const target = targets[i];
+        const targetRailsValid = scene.railNetwork
+          ? scene.railNetwork.isValidForTarget(target.id)
+          : true;
+        this._drawSymmetryAxis(ctx, target.symmetryNetwork, scene.elapsedTime);
+        this._drawAlembic(
+          ctx,
+          target.alembic,
+          target.symmetryNetwork,
+          scene.elapsedTime,
+          target.isPurified,
+          target.heat
+        );
+        this._drawAlignmentIndicator(
+          ctx,
+          target,
+          scene.elapsedTime,
+          targetRailsValid,
+          isDualTarget,
+          i === (scene.activeTargetIndex ?? 0)
+        );
+      }
       this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime);
-      this._drawSymmetryShards(ctx, scene.symmetryNetwork, scene.elapsedTime);
+      for (const target of targets) {
+        this._drawSymmetryShards(ctx, target.symmetryNetwork, scene.elapsedTime);
+      }
       this._drawBurstParticles(ctx, scene.burstParticles ?? []);
     }
 
@@ -372,17 +385,18 @@ export class Renderer {
   }
 
   _drawSymmetryAxis(ctx, network, elapsedTime) {
-    const { centerX, centerY, axisAngle, axisAligned } = network;
-    const halfLen = SYMMETRY_CONFIG.axisLength;
+    const { centerX, centerY, axisAngle, desiredAxisAngle, axisAligned } = network;
+    const halfLen = network.axisLength ?? SYMMETRY_CONFIG.axisLength;
 
     ctx.save();
     ctx.translate(centerX, centerY);
 
-    // Subtle vertical reference plane marker (0 deg target)
+    // Subtle reference plane marker at desiredAxisAngle
     if (!axisAligned) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 209, 102, 0.16)';
-      ctx.lineWidth = 1.2;
+      ctx.rotate(desiredAxisAngle ?? 0);
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.22)';
+      ctx.lineWidth = 1.3;
       ctx.setLineDash([4, 8]);
       ctx.beginPath();
       ctx.moveTo(0, -halfLen);
@@ -390,8 +404,8 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Small target notch at top & bottom of true symmetry plane
-      ctx.fillStyle = 'rgba(255, 209, 102, 0.35)';
+      // Small target notch at both ends of desired symmetry plane
+      ctx.fillStyle = 'rgba(255, 209, 102, 0.42)';
       ctx.beginPath();
       ctx.arc(0, -halfLen - 6, 3.5, 0, Math.PI * 2);
       ctx.arc(0, halfLen + 6, 3.5, 0, Math.PI * 2);
@@ -536,6 +550,10 @@ export class Renderer {
       ctx.closePath();
     };
 
+    const flaskScale = radius / 56;
+    ctx.save();
+    ctx.scale(flaskScale, flaskScale);
+
     traceFlaskBody();
     ctx.fillStyle = flaskGrad;
     ctx.fill();
@@ -600,17 +618,26 @@ export class Renderer {
     ctx.shadowBlur = networkAligned || isCritical || isOverheated ? 22 : 12;
     ctx.fill();
     ctx.restore();
+    ctx.restore();
 
     ctx.restore();
   }
 
-  _drawAlignmentIndicator(ctx, alembic, network, elapsedTime, isPuzzleStateValid = false) {
+  _drawAlignmentIndicator(
+    ctx,
+    target,
+    elapsedTime,
+    targetRailsValid = true,
+    isDualTarget = false,
+    isActiveTarget = false
+  ) {
+    const { alembic, symmetryNetwork: network, isPurified } = target;
     const { x, y, radius } = alembic;
-    const gaugeRadius = radius + 14;
+    const gaugeRadius = radius + 12;
     const startAngle = -Math.PI / 2;
     const endAngle = startAngle + Math.PI * 2 * network.alignmentRatio;
-    const harmonized = Boolean(isPuzzleStateValid);
-    const blockedByRail = network.isNetworkAligned && !harmonized;
+    const harmonized = Boolean(isPurified);
+    const blockedByRail = network.isNetworkAligned && !targetRailsValid;
 
     ctx.save();
     ctx.translate(x, y);
@@ -641,16 +668,17 @@ export class Renderer {
 
     ctx.restore();
 
-    // Crisp on-canvas alignment percentage & axis indicator below the lattice
+    // On-canvas status & axis readout
     ctx.save();
     ctx.textAlign = 'center';
-    const readoutY = y + 258;
+    const readoutY = isDualTarget ? y + 180 : y + 258;
+    const prefix = isDualTarget ? `${target.label.toUpperCase()} · ` : '';
 
-    ctx.font = '700 14px "Inter", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 13px "Inter", "Segoe UI", system-ui, sans-serif';
     if (blockedByRail) {
       ctx.fillStyle = RAIL_CONFIG.conflictColor;
       ctx.fillText(
-        `ALIGNMENT ${network.alignmentPercent}% · BLOCKED BY RAIL CONFLICT`,
+        `${prefix}${network.alignmentPercent}% · BLOCKED BY RAIL CONFLICT`,
         x,
         readoutY
       );
@@ -659,14 +687,14 @@ export class Renderer {
       ctx.globalAlpha = shimmer;
       ctx.fillStyle = PALETTE.gold;
       ctx.fillText(
-        `SYMMETRY HARMONIZED · ${network.alignmentPercent}%`,
+        `${prefix}PURIFIED ✓ · ${network.alignmentPercent}%`,
         x,
         readoutY
       );
     } else {
       ctx.fillStyle = PALETTE.cyan;
       ctx.fillText(
-        `ALIGNMENT ${network.alignmentPercent}% · SHARDS ${network.snappedCount}/${network.shards.length}`,
+        `${prefix}${network.alignmentPercent}% · SHARDS ${network.snappedCount}/${network.shards.length}`,
         x,
         readoutY
       );
@@ -674,11 +702,14 @@ export class Renderer {
 
     ctx.globalAlpha = 1;
     ctx.font = '500 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillStyle = network.axisAligned ? PALETTE.gold : 'rgba(180, 192, 224, 0.78)';
+    ctx.fillStyle = network.axisAligned ? PALETTE.gold : 'rgba(180, 192, 224, 0.8)';
+    const curDeg = network.getAxisDegrees();
+    const targetDeg = network.getDesiredAxisDegrees();
+    const activeMarker = isDualTarget && isActiveTarget ? ' [R ACTIVE]' : '';
     const axisLabel = network.axisAligned
-      ? `SYMMETRY AXIS ${network.getAxisDegrees()}° · LOCKED`
-      : `SYMMETRY AXIS ${network.getAxisDegrees()}° · PRESS R TO ROTATE`;
-    ctx.fillText(axisLabel, x, readoutY + 18);
+      ? `AXIS ${curDeg}° · LOCKED${activeMarker}`
+      : `AXIS ${curDeg}° → ${targetDeg}°${activeMarker}`;
+    ctx.fillText(axisLabel, x, readoutY + 17);
 
     ctx.restore();
   }

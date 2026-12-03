@@ -600,6 +600,34 @@ body {
   border-radius: 999px;
 }
 
+.dual-target-panel {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(10px, 1.4vw, 16px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(160deg, rgba(14, 20, 44, 0.92), rgba(7, 10, 24, 0.94));
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  z-index: 12;
+  max-width: 94%;
+}
+
+.dual-progress-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+  letter-spacing: 0.04em;
+}
+
 /* ==========================================================================
    Level 1 Tutorial & Objective Panel
    ========================================================================== */
@@ -815,6 +843,12 @@ kbd {
     left: 10px;
     bottom: 8px;
     padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .dual-target-panel {
+    bottom: 8px;
+    padding: 5px 10px;
     gap: 5px;
   }
 }

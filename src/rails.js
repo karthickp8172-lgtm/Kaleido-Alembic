@@ -81,6 +81,7 @@ export class RailNetwork {
     this.warningMessage = null;
     this._activeConflictKeys = new Set();
     this._pendingEffects = [];
+    this._lastEvalSignature = null;
   }
 
   /**
@@ -101,6 +102,7 @@ export class RailNetwork {
     this.warningMessage = null;
     this._activeConflictKeys.clear();
     this._pendingEffects = [];
+    this._lastEvalSignature = null;
   }
 
   /**
@@ -115,8 +117,18 @@ export class RailNetwork {
    * @param {import('./nodes.js').NodeRegistry} nodeRegistry
    * @returns {boolean} True when all rails satisfy the collision rule.
    */
-  evaluate(nodeRegistry) {
+  evaluate(nodeRegistry, force = false) {
     const allNodes = nodeRegistry.getAll();
+    let signature = '';
+    for (let i = 0; i < allNodes.length; i += 1) {
+      const n = allNodes[i];
+      signature += `${n.x.toFixed(2)},${n.y.toFixed(2)},${n.charge};`;
+    }
+    if (!force && signature === this._lastEvalSignature) {
+      return this.isValid;
+    }
+    this._lastEvalSignature = signature;
+
     const conflictingNodeIds = new Set();
     const nextConflicts = [];
     const nextConflictKeys = new Set();

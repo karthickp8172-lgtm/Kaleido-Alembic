@@ -462,6 +462,10 @@ body {
   transition: width 0.1s linear, background 0.25s ease;
 }
 
+.telemetry-heat.is-safe {
+  border-color: var(--border-subtle);
+}
+
 .telemetry-heat.is-warning {
   border-color: rgba(255, 183, 3, 0.6);
 }

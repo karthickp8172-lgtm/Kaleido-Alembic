@@ -108,9 +108,22 @@ export class Game {
     this._syncUI();
   }
 
-  _loadSettings() {
+  _getStorage() {
     try {
-      const raw = window.localStorage?.getItem(STORAGE_KEYS.settings);
+      return window.localStorage ?? null;
+    } catch (err) {
+      console.warn('[Kaleido Alembic] localStorage unavailable:', err);
+      return null;
+    }
+  }
+
+  _loadSettings() {
+    const storage = this._getStorage();
+    if (!storage) {
+      return { ...DEFAULT_SETTINGS };
+    }
+    try {
+      const raw = storage.getItem(STORAGE_KEYS.settings);
       if (!raw) {
         return { ...DEFAULT_SETTINGS };
       }
@@ -124,28 +137,38 @@ export class Game {
         sfxMuted: Boolean(parsed.sfxMuted),
         reducedMotion: Boolean(parsed.reducedMotion),
       };
-    } catch {
+    } catch (err) {
+      console.warn('[Kaleido Alembic] Failed to parse saved settings, using defaults:', err);
       return { ...DEFAULT_SETTINGS };
     }
   }
 
   _saveSettings() {
+    const storage = this._getStorage();
+    if (!storage) {
+      return;
+    }
     try {
-      window.localStorage?.setItem(STORAGE_KEYS.settings, JSON.stringify(this.settings));
-    } catch {
-      // Ignore storage write errors in restricted environments.
+      storage.setItem(STORAGE_KEYS.settings, JSON.stringify(this.settings));
+    } catch (err) {
+      console.warn('[Kaleido Alembic] Failed to persist settings:', err);
     }
   }
 
   _loadProgress() {
+    const storage = this._getStorage();
+    if (!storage) {
+      return {};
+    }
     try {
-      const raw = window.localStorage?.getItem(STORAGE_KEYS.progress);
+      const raw = storage.getItem(STORAGE_KEYS.progress);
       if (!raw) {
         return {};
       }
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
+    } catch (err) {
+      console.warn('[Kaleido Alembic] Failed to parse saved progress, starting fresh:', err);
       return {};
     }
   }
@@ -158,10 +181,14 @@ export class Game {
       bestSeconds: isBest ? timeSeconds : prev.bestSeconds,
       bestTimeText: isBest ? timeText : prev.bestTimeText,
     };
+    const storage = this._getStorage();
+    if (!storage) {
+      return;
+    }
     try {
-      window.localStorage?.setItem(STORAGE_KEYS.progress, JSON.stringify(this.progress));
-    } catch {
-      // Ignore storage write errors.
+      storage.setItem(STORAGE_KEYS.progress, JSON.stringify(this.progress));
+    } catch (err) {
+      console.warn('[Kaleido Alembic] Failed to persist level progress:', err);
     }
   }
 
@@ -805,10 +832,13 @@ export class Game {
     if (this.input.wasKeyPressed('KeyH')) {
       if (this.state === GAME_STATES.HELP) {
         this.closeHelp();
-      } else {
-        this.openHelp();
+        return true;
       }
-      return true;
+      if (!this.stateManager.isModal()) {
+        this.openHelp();
+        return true;
+      }
+      return false;
     }
 
     if (this.input.wasKeyPressed('Escape')) {
@@ -886,6 +916,9 @@ export class Game {
     // Pointer down selection & drag start
     const click = this.input.consumeClick();
     if (click) {
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+        document.activeElement.blur();
+      }
       const clickedNode = this.nodes.getNodeAt(click.x, click.y);
       if (clickedNode) {
         this._deselectAllTargets();

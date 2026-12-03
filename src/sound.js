@@ -32,6 +32,24 @@ export class SoundManager {
     this._droneNodes = null;
     this._noteIndex = 0;
     this._lastCooldowns = new Map();
+
+    this._onVisibilityChange = this._handleVisibilityChange.bind(this);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  _handleVisibilityChange() {
+    if (!this.ctx) {
+      return;
+    }
+    if (document.hidden && this.ctx.state === 'running') {
+      this.ctx.suspend().catch((err) => {
+        console.warn('[SoundManager] Unable to suspend AudioContext on hide:', err);
+      });
+    } else if (!document.hidden && this._unlocked && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch((err) => {
+        console.warn('[SoundManager] Unable to resume AudioContext on show:', err);
+      });
+    }
   }
 
   /**
@@ -40,8 +58,10 @@ export class SoundManager {
    */
   unlock() {
     if (this._unlocked && this.ctx) {
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (this.ctx.state === 'suspended' && !document.hidden) {
+        this.ctx.resume().catch((err) => {
+          console.warn('[SoundManager] AudioContext resume failed:', err);
+        });
       }
       return true;
     }
@@ -64,14 +84,17 @@ export class SoundManager {
       }
 
       if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().catch((err) => {
+          console.warn('[SoundManager] Initial AudioContext resume failed:', err);
+        });
       }
 
       this._unlocked = true;
       this._applyVolumes();
       this.startMusic();
       return true;
-    } catch {
+    } catch (err) {
+      console.warn('[SoundManager] Web Audio API unavailable:', err);
       return false;
     }
   }
@@ -168,8 +191,8 @@ export class SoundManager {
         oscB.disconnect();
         filter.disconnect();
         droneGain.disconnect();
-      } catch {
-        // Ignore already-stopped nodes.
+      } catch (err) {
+        console.warn('[SoundManager] Drone cleanup warning:', err);
       }
       this._droneNodes = null;
     }
@@ -204,7 +227,8 @@ export class SoundManager {
       oscB.start();
 
       this._droneNodes = { oscA, oscB, filter, droneGain };
-    } catch {
+    } catch (err) {
+      console.warn('[SoundManager] Failed to start ambient drone:', err);
       this._droneNodes = null;
     }
   }
@@ -345,9 +369,12 @@ export class SoundManager {
    * Cleans up audio timers and closes the AudioContext on teardown.
    */
   destroy() {
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this.stopMusic();
     if (this.ctx) {
-      this.ctx.close().catch(() => {});
+      this.ctx.close().catch((err) => {
+        console.warn('[SoundManager] AudioContext close failed:', err);
+      });
       this.ctx = null;
     }
     this._unlocked = false;

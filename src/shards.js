@@ -172,6 +172,27 @@ export class SymmetryNetwork {
       occupiedBy: null,
     }));
 
+    this.pointById = new Map(this.symmetryPoints.map((pt) => [pt.id, pt]));
+    this.orderedPerimeterPoints =
+      this.symmetryPoints.length >= 3
+        ? [...this.symmetryPoints].sort(
+            (a, b) =>
+              Math.atan2(a.y - this.centerY, a.x - this.centerX) -
+              Math.atan2(b.y - this.centerY, b.x - this.centerX)
+          )
+        : [];
+    this.mirrorPairs = [];
+    const seenPairs = new Set();
+    for (const pt of this.symmetryPoints) {
+      if (pt.pairId && !seenPairs.has(pt.pairId)) {
+        const partner = this.pointById.get(pt.pairId);
+        if (partner) {
+          seenPairs.add(pt.id);
+          this.mirrorPairs.push([pt, partner]);
+        }
+      }
+    }
+
     this.shards = (config.shards ?? []).map((shardCfg) => new SymmetryShard(shardCfg));
 
     this.selectedShardId = null;

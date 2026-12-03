@@ -35,6 +35,12 @@ export class Renderer {
     this.scaleY = 1;
     this.dpr = 1;
 
+    const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    bg.addColorStop(0, PALETTE.midnightDeep);
+    bg.addColorStop(0.55, PALETTE.midnightMid);
+    bg.addColorStop(1, '#04060e');
+    this._cachedBackdropGrad = bg;
+
     this.resize();
   }
 
@@ -129,11 +135,7 @@ export class Renderer {
   }
 
   _drawMidnightBackdrop(ctx, elapsedTime, reducedMotion = false) {
-    const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-    bg.addColorStop(0, PALETTE.midnightDeep);
-    bg.addColorStop(0.55, PALETTE.midnightMid);
-    bg.addColorStop(1, '#04060e');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = this._cachedBackdropGrad;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
     const cx = LOGICAL_WIDTH / 2;
@@ -246,22 +248,20 @@ export class Renderer {
   }
 
   _drawAmbientParticles(ctx, particles, elapsedTime, reducedMotion = false) {
+    ctx.save();
     for (const p of particles) {
       const twinkle = reducedMotion
         ? 0.72
         : 0.45 + 0.55 * Math.sin(elapsedTime * p.twinkleSpeed + p.phase);
-      const alpha = p.baseAlpha * twinkle;
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = p.baseAlpha * twinkle;
       ctx.fillStyle = p.color;
       ctx.shadowColor = p.color;
       ctx.shadowBlur = p.radius * 4;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawSymmetryLattice(ctx, network, elapsedTime) {
@@ -271,19 +271,14 @@ export class Renderer {
 
     ctx.save();
 
-    // Subtle polygon perimeter connecting any number of designated symmetry points
-    if (points.length >= 3) {
-      const ordered = [...points].sort((a, b) => {
-        const angleA = Math.atan2(a.y - network.centerY, a.x - network.centerX);
-        const angleB = Math.atan2(b.y - network.centerY, b.x - network.centerX);
-        return angleA - angleB;
-      });
-
+    // Subtle polygon perimeter using pre-sorted perimeter points
+    const ordered = network.orderedPerimeterPoints;
+    if (ordered && ordered.length >= 3) {
       ctx.beginPath();
-      ordered.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
+      for (let i = 0; i < ordered.length; i += 1) {
+        if (i === 0) ctx.moveTo(ordered[i].x, ordered[i].y);
+        else ctx.lineTo(ordered[i].x, ordered[i].y);
+      }
       ctx.closePath();
       ctx.strokeStyle = network.isNetworkAligned
         ? 'rgba(255, 209, 102, 0.45)'
@@ -292,10 +287,8 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Mirror-pair beams & spoke conduits to central Alembic
-    const drawnPairs = new Set();
+    // Spoke conduits to central Alembic
     for (const pt of points) {
-      // Spoke toward central Alembic
       ctx.beginPath();
       ctx.moveTo(network.centerX, network.centerY);
       ctx.lineTo(pt.x, pt.y);
@@ -305,37 +298,33 @@ export class Renderer {
       ctx.lineWidth = pt.occupiedBy ? 1.6 : 1;
       ctx.setLineDash(pt.occupiedBy ? [] : [5, 8]);
       ctx.stroke();
-      ctx.setLineDash([]);
+    }
+    ctx.setLineDash([]);
 
-      // Horizontal mirror bridge between symmetry pairs
-      if (pt.pairId && !drawnPairs.has(pt.pairId)) {
-        drawnPairs.add(pt.id);
-        const partner = points.find((p) => p.id === pt.pairId);
-        if (partner) {
-          const bothOccupied = pt.occupiedBy !== null && partner.occupiedBy !== null;
-          ctx.beginPath();
-          ctx.moveTo(pt.x, pt.y);
-          ctx.lineTo(partner.x, partner.y);
-          if (bothOccupied && network.axisAligned) {
-            ctx.strokeStyle = 'rgba(255, 209, 102, 0.52)';
-            ctx.lineWidth = 2;
-          } else if (bothOccupied) {
-            ctx.strokeStyle = 'rgba(79, 240, 255, 0.34)';
-            ctx.lineWidth = 1.5;
-          } else {
-            ctx.strokeStyle = 'rgba(157, 78, 221, 0.14)';
-            ctx.lineWidth = 1;
-            ctx.setLineDash([4, 8]);
-          }
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
+    // Mirror bridges between pre-paired symmetry sockets
+    for (const [pt, partner] of network.mirrorPairs) {
+      const bothOccupied = pt.occupiedBy !== null && partner.occupiedBy !== null;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(partner.x, partner.y);
+      if (bothOccupied && network.axisAligned) {
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.52)';
+        ctx.lineWidth = 2;
+      } else if (bothOccupied) {
+        ctx.strokeStyle = 'rgba(79, 240, 255, 0.34)';
+        ctx.lineWidth = 1.5;
+      } else {
+        ctx.strokeStyle = 'rgba(157, 78, 221, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 8]);
       }
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Magnetic snap tether from active shard to preview point
     if (selectedShard && previewId) {
-      const targetPt = points.find((pt) => pt.id === previewId);
+      const targetPt = network.pointById.get(previewId);
       if (targetPt) {
         ctx.beginPath();
         ctx.moveTo(selectedShard.x, selectedShard.y);

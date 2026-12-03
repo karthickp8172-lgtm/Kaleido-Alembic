@@ -188,10 +188,13 @@ export class UIManager {
     }
   }
 
-  _bindButton(button, handler) {
-    button.addEventListener('click', () => {
+  _bindButton(button, handler, blurOnMouseClick = false) {
+    button.addEventListener('click', (event) => {
       this.callbacks.onButtonClick?.();
       handler?.();
+      if (blurOnMouseClick && event.detail > 0) {
+        button.blur();
+      }
     });
   }
 
@@ -213,20 +216,20 @@ export class UIManager {
     this._bindButton(this.elements.btnCreditsClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnCreditsBack, () => this.callbacks.onCloseOverlay?.());
 
-    this._bindButton(this.elements.btnHudCycleCharge, () => this.callbacks.onCycleCharge?.());
-    this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.());
-    this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.());
-    this._bindButton(this.elements.btnHudReset, () => this.callbacks.onReset?.());
-    this._bindButton(this.elements.btnHudHelp, () => this.callbacks.onOpenHelp?.());
-    this._bindButton(this.elements.btnHudMenu, () => this.callbacks.onReturnToMenu?.());
+    this._bindButton(this.elements.btnHudCycleCharge, () => this.callbacks.onCycleCharge?.(), true);
+    this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.(), true);
+    this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.(), true);
+    this._bindButton(this.elements.btnHudReset, () => this.callbacks.onReset?.(), true);
+    this._bindButton(this.elements.btnHudHelp, () => this.callbacks.onOpenHelp?.(), true);
+    this._bindButton(this.elements.btnHudMenu, () => this.callbacks.onReturnToMenu?.(), true);
 
     this._bindButton(this.elements.btnPauseResume, () => this.callbacks.onResume?.());
     this._bindButton(this.elements.btnPauseRestart, () => this.callbacks.onReset?.());
     this._bindButton(this.elements.btnPauseSettings, () => this.callbacks.onOpenSettings?.());
     this._bindButton(this.elements.btnPauseMenu, () => this.callbacks.onReturnToMenu?.());
 
-    this._bindButton(this.elements.btnSkipTutorial, () => this.callbacks.onSkipTutorial?.());
-    this._bindButton(this.elements.btnSwitchTarget, () => this.callbacks.onSwitchTarget?.());
+    this._bindButton(this.elements.btnSkipTutorial, () => this.callbacks.onSkipTutorial?.(), true);
+    this._bindButton(this.elements.btnSwitchTarget, () => this.callbacks.onSwitchTarget?.(), true);
 
     this._bindButton(this.elements.btnHelpBack, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnHelpCloseIcon, () => this.callbacks.onCloseOverlay?.());

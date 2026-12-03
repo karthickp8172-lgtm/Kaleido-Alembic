@@ -1,0 +1,52 @@
+import { InputManager } from './input.js';
+import { Renderer } from './renderer.js';
+import { UIManager } from './ui.js';
+import { Game } from './game.js';
+
+/**
+ * Application bootstrap with error-safe state initialization.
+ */
+function bootstrap() {
+  let ui = null;
+
+  try {
+    const canvas = document.getElementById('game-canvas');
+    if (!(canvas instanceof HTMLCanvasElement)) {
+      throw new Error('Could not locate the #game-canvas element.');
+    }
+
+    const renderer = new Renderer(canvas);
+    const input = new InputManager(canvas);
+
+    let game = null;
+    ui = new UIManager({
+      onPlay: () => game?.enterGame(),
+      onOpenHelp: () => game?.openHelp(),
+      onCloseHelp: () => game?.closeHelp(),
+      onReturnToMenu: () => game?.returnToMenu(),
+    });
+
+    game = new Game({ canvas, renderer, input, ui });
+    game.start();
+  } catch (error) {
+    console.error('[Kaleido Alembic] Initialization failed:', error);
+    const message = error instanceof Error ? error.message : 'Unexpected initialization failure.';
+
+    if (ui) {
+      ui.showFatalError(message);
+    } else {
+      const fallback = document.getElementById('error-fallback');
+      const errorText = document.getElementById('error-message');
+      if (errorText) {
+        errorText.textContent = message;
+      }
+      fallback?.classList.remove('is-hidden');
+    }
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap, { once: true });
+} else {
+  bootstrap();
+}

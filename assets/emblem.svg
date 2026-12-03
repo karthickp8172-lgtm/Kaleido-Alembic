@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="coreGlow" cx="50%" cy="55%" r="50%">
+      <stop offset="0%" stop-color="#4ff0ff" stop-opacity="0.95" />
+      <stop offset="55%" stop-color="#9d4edd" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#070913" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldTrim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffd166" />
+      <stop offset="50%" stop-color="#f4a261" />
+      <stop offset="100%" stop-color="#ffe599" />
+    </linearGradient>
+    <linearGradient id="shardCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#48cae4" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#ff4ecd" stop-opacity="0.7" />
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="58" fill="#090d1e" stroke="url(#goldTrim)" stroke-width="2.5" />
+  <circle cx="64" cy="64" r="50" fill="url(#coreGlow)" stroke="#48cae4" stroke-opacity="0.35" stroke-width="1" />
+  <g stroke="url(#goldTrim)" stroke-width="1.6" stroke-opacity="0.7">
+    <polygon points="64,14 99,39 86,84 42,84 29,39" fill="none" />
+    <polygon points="64,114 29,89 42,44 86,44 99,89" fill="none" stroke="#c77dff" stroke-opacity="0.55" />
+  </g>
+  <!-- Alembic flask silhouette -->
+  <path d="M56 32 H72 M59 32 V48 L41 82 C38 88 42 96 50 96 H78 C86 96 90 88 87 82 L69 48 V32"
+        fill="url(#shardCyan)" fill-opacity="0.35" stroke="url(#goldTrim)" stroke-width="2.5" stroke-linejoin="round" />
+  <!-- Glowing elixir diamond -->
+  <polygon points="64,58 76,75 64,89 52,75" fill="#4ff0ff" fill-opacity="0.85" stroke="#ffffff" stroke-opacity="0.8" stroke-width="1.2" />
+  <circle cx="64" cy="74" r="4" fill="#ffd166" />
+</svg>

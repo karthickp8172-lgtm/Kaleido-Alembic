@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kaleido Alembic — Alchemical Symmetry Puzzle</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/emblem.svg" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-viewport">
+    <div id="stage-frame" class="stage-frame">
+      <canvas
+        id="game-canvas"
+        class="game-canvas"
+        width="1280"
+        height="720"
+        aria-label="Kaleido Alembic interactive puzzle canvas"
+      ></canvas>
+
+      <!-- In-Game HUD Overlay (visible during 'playing' state) -->
+      <header id="game-hud" class="game-hud is-hidden" aria-live="polite">
+        <div class="hud-cluster hud-brand">
+          <img src="./assets/emblem.svg" alt="" class="hud-emblem" />
+          <div class="hud-titles">
+            <span class="hud-title">Kaleido Alembic</span>
+            <span id="hud-phase-label" class="hud-subtitle">Chamber 00 · Foundation Vessel</span>
+          </div>
+        </div>
+
+        <div class="hud-cluster hud-telemetry">
+          <div class="telemetry-pill">
+            <span class="telemetry-label">Vessel State</span>
+            <span id="hud-selection-status" class="telemetry-value">Dormant</span>
+          </div>
+          <div class="telemetry-pill">
+            <span class="telemetry-label">Resonance</span>
+            <span id="hud-interaction-count" class="telemetry-value">0</span>
+          </div>
+        </div>
+
+        <div class="hud-cluster hud-actions">
+          <button id="btn-hud-help" type="button" class="btn btn-ghost btn-sm">
+            Controls
+          </button>
+          <button id="btn-hud-menu" type="button" class="btn btn-gold btn-sm">
+            Menu
+          </button>
+        </div>
+      </header>
+
+      <!-- In-Game Bottom Hint Bar -->
+      <footer id="game-hint-bar" class="game-hint-bar is-hidden">
+        <span>Click the central Alembic vessel or press <kbd>Space</kbd> / <kbd>Enter</kbd> to toggle resonance · <kbd>Esc</kbd> for Menu</span>
+      </footer>
+
+      <!-- Main Menu Overlay -->
+      <main id="main-menu" class="overlay-screen main-menu" role="dialog" aria-labelledby="menu-title">
+        <div class="menu-card">
+          <div class="menu-crest-wrap">
+            <img src="./assets/emblem.svg" alt="Kaleido Alembic Crest" class="menu-crest" />
+          </div>
+          <p class="menu-eyebrow">Symmetry · Transmutation · Equilibrium</p>
+          <h1 id="menu-title" class="menu-title">Kaleido Alembic</h1>
+          <p class="menu-tagline">
+            Harmonize fractured rose-window lattices, guide charged nodes along gilded rails,
+            and distill pure elixirs without shattering the vessel.
+          </p>
+
+          <nav class="menu-actions" aria-label="Main Menu">
+            <button id="btn-play" type="button" class="btn btn-primary btn-lg">
+              <span class="btn-ornament" aria-hidden="true">✦</span>
+              <span>Play</span>
+            </button>
+            <button id="btn-help" type="button" class="btn btn-secondary btn-lg">
+              <span class="btn-ornament" aria-hidden="true">◈</span>
+              <span>Controls / Help</span>
+            </button>
+          </nav>
+
+          <div class="menu-footer">
+            <span class="version-badge">Phase 01 · Foundation Build</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- Controls / Help Modal -->
+      <section
+        id="help-modal"
+        class="overlay-screen help-modal is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="help-title"
+      >
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <p class="modal-eyebrow">Codex Instrumentum</p>
+              <h2 id="help-title" class="modal-title">Controls &amp; Alchemical Guide</h2>
+            </div>
+            <button id="btn-help-close-icon" type="button" class="btn-icon" aria-label="Close help">
+              ✕
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <div class="help-grid">
+              <article class="help-panel">
+                <h3>Mouse Controls</h3>
+                <ul class="control-list">
+                  <li>
+                    <span class="control-key">Hover</span>
+                    <span class="control-desc">Inspect the central Alembic vessel and reveal resonance highlights.</span>
+                  </li>
+                  <li>
+                    <span class="control-key">Left Click</span>
+                    <span class="control-desc">Select or deselect the Alembic vessel. Clicking open chamber space clears selection.</span>
+                  </li>
+                </ul>
+              </article>
+
+              <article class="help-panel">
+                <h3>Keyboard Controls</h3>
+                <ul class="control-list">
+                  <li>
+                    <span class="control-key"><kbd>Space</kbd> / <kbd>Enter</kbd></span>
+                    <span class="control-desc">Toggle selection on the active Alembic vessel.</span>
+                  </li>
+                  <li>
+                    <span class="control-key"><kbd>Arrow Keys</kbd> / <kbd>WASD</kbd></span>
+                    <span class="control-desc">Reserved for shard &amp; node navigation (page scrolling is locked during play).</span>
+                  </li>
+                  <li>
+                    <span class="control-key"><kbd>H</kbd></span>
+                    <span class="control-desc">Open or close this Controls &amp; Help codex.</span>
+                  </li>
+                  <li>
+                    <span class="control-key"><kbd>Esc</kbd></span>
+                    <span class="control-desc">Close Help modal or return to the Main Menu.</span>
+                  </li>
+                </ul>
+              </article>
+            </div>
+
+            <article class="help-panel help-lore">
+              <h3>About the Alembic Network</h3>
+              <p>
+                In upcoming phases, you will route luminous essence through stained-glass rose windows,
+                balance thermal pressure across symmetry-shard networks, and prevent volatile node collisions.
+                In this Phase 01 foundation, explore the animated sanctuary and test vessel selection.
+              </p>
+            </article>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-help-back" type="button" class="btn btn-primary">
+              Return
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fatal / Fallback Error Banner -->
+      <section id="error-fallback" class="overlay-screen error-fallback is-hidden" role="alert">
+        <div class="modal-card error-card">
+          <h2 class="modal-title">Alchemical Apparatus Unavailable</h2>
+          <p id="error-message" class="error-text">
+            Unable to initialize the HTML5 Canvas 2D rendering surface.
+          </p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

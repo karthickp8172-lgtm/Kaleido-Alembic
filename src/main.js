@@ -39,6 +39,7 @@ function bootstrap() {
       onOpenHelp: () => game?.openHelp(),
       onCloseOverlay: () => game?.closeHelp(),
       onUpdateSettings: (partial) => game?.updateSettings(partial),
+      onResetProgress: (options) => game?.resetSavedProgress(options),
       onReturnToMenu: () => game?.returnToMenu(),
     });
 

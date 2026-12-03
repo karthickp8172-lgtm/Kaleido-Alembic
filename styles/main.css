@@ -1149,6 +1149,77 @@ kbd {
   color: var(--text-muted);
 }
 
+.level-records {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-sublabel {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.btn-danger-outline {
+  border-color: rgba(255, 77, 109, 0.45);
+  color: #ffb3c1;
+}
+
+.btn-danger-outline:hover {
+  border-color: rgba(255, 77, 109, 0.85);
+  background: rgba(255, 77, 109, 0.14);
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #e63956, #b81d3a);
+  color: #fff6f8;
+  border: 1px solid rgba(255, 143, 163, 0.5);
+}
+
+.btn-danger:hover {
+  filter: brightness(1.1);
+}
+
+.reset-confirm-box {
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: var(--radius-sm, 8px);
+  background: rgba(34, 10, 20, 0.78);
+  border: 1px solid rgba(255, 77, 109, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reset-confirm-text {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #ffe3ea;
+}
+
+.reset-full-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.reset-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.save-feedback {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--accent-cyan);
+}
+
 .settings-card,
 .credits-card {
   width: min(520px, 94%);

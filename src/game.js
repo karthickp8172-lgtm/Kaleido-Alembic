@@ -9,10 +9,9 @@ import {
   NODE_CONFIG,
   CHARGE_TYPES,
   HEAT_STATES,
-  STORAGE_KEYS,
-  DEFAULT_SETTINGS,
 } from './config.js';
 import { GameStateManager } from './stateManager.js';
+import { SaveManager } from './saveManager.js';
 import { SoundManager } from './sound.js';
 import { Alembic } from './alembic.js';
 import { SymmetryNetwork } from './shards.js';
@@ -85,8 +84,11 @@ export class Game {
     this.validator = new PuzzleValidator();
     this.validationResult = null;
 
-    this.settings = this._loadSettings();
-    this.progress = this._loadProgress();
+    this.saveManager = new SaveManager();
+    this.saveManager.load();
+    this.settings = this.saveManager.getSettings();
+    this.progress = this.saveManager.getProgressRecords();
+    this.tutorialStatus = this.saveManager.getTutorialStatus();
     this.sound = new SoundManager(this.settings);
     this._applyReducedMotionClass();
 
@@ -111,88 +113,20 @@ export class Game {
     this._syncUI();
   }
 
-  _getStorage() {
-    try {
-      return window.localStorage ?? null;
-    } catch (err) {
-      console.warn('[Kaleido Alembic] localStorage unavailable:', err);
-      return null;
-    }
-  }
-
-  _loadSettings() {
-    const storage = this._getStorage();
-    if (!storage) {
-      return { ...DEFAULT_SETTINGS };
-    }
-    try {
-      const raw = storage.getItem(STORAGE_KEYS.settings);
-      if (!raw) {
-        return { ...DEFAULT_SETTINGS };
-      }
-      const parsed = JSON.parse(raw);
-      return {
-        musicVolume:
-          typeof parsed.musicVolume === 'number' ? parsed.musicVolume : DEFAULT_SETTINGS.musicVolume,
-        sfxVolume:
-          typeof parsed.sfxVolume === 'number' ? parsed.sfxVolume : DEFAULT_SETTINGS.sfxVolume,
-        musicMuted: Boolean(parsed.musicMuted),
-        sfxMuted: Boolean(parsed.sfxMuted),
-        reducedMotion: Boolean(parsed.reducedMotion),
-      };
-    } catch (err) {
-      console.warn('[Kaleido Alembic] Failed to parse saved settings, using defaults:', err);
-      return { ...DEFAULT_SETTINGS };
-    }
-  }
-
-  _saveSettings() {
-    const storage = this._getStorage();
-    if (!storage) {
-      return;
-    }
-    try {
-      storage.setItem(STORAGE_KEYS.settings, JSON.stringify(this.settings));
-    } catch (err) {
-      console.warn('[Kaleido Alembic] Failed to persist settings:', err);
-    }
-  }
-
-  _loadProgress() {
-    const storage = this._getStorage();
-    if (!storage) {
-      return {};
-    }
-    try {
-      const raw = storage.getItem(STORAGE_KEYS.progress);
-      if (!raw) {
-        return {};
-      }
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (err) {
-      console.warn('[Kaleido Alembic] Failed to parse saved progress, starting fresh:', err);
-      return {};
-    }
-  }
-
-  _saveLevelCompletion(levelId, timeSeconds, timeText) {
-    const prev = this.progress[levelId];
-    const isBest = !prev || !Number.isFinite(prev.bestSeconds) || timeSeconds < prev.bestSeconds;
-    this.progress[levelId] = {
-      completed: true,
-      bestSeconds: isBest ? timeSeconds : prev.bestSeconds,
-      bestTimeText: isBest ? timeText : prev.bestTimeText,
-    };
-    const storage = this._getStorage();
-    if (!storage) {
-      return;
-    }
-    try {
-      storage.setItem(STORAGE_KEYS.progress, JSON.stringify(this.progress));
-    } catch (err) {
-      console.warn('[Kaleido Alembic] Failed to persist level progress:', err);
-    }
+  /**
+   * Resets saved progress (completed levels, best times, best heats, tutorial state).
+   * Preserves audio & accessibility settings unless `includeSettings` is true.
+   * @param {object} [options]
+   * @param {boolean} [options.includeSettings]
+   */
+  resetSavedProgress({ includeSettings = false } = {}) {
+    this.saveManager.resetProgress({ includeSettings });
+    this.settings = this.saveManager.getSettings();
+    this.progress = this.saveManager.getProgressRecords();
+    this.tutorialStatus = this.saveManager.getTutorialStatus();
+    this.sound.applySettings(this.settings);
+    this._applyReducedMotionClass();
+    this._syncUI();
   }
 
   _applyReducedMotionClass() {
@@ -432,14 +366,10 @@ export class Game {
    * @param {object} partialSettings
    */
   updateSettings(partialSettings = {}) {
-    this.settings = {
-      ...this.settings,
-      ...partialSettings,
-    };
+    this.settings = this.saveManager.updateSettings(partialSettings);
     this.sound.unlock();
     this.sound.applySettings(this.settings);
     this._applyReducedMotionClass();
-    this._saveSettings();
     this._syncUI();
   }
 
@@ -451,6 +381,7 @@ export class Game {
       return;
     }
     this.tutorial.skip();
+    this.tutorialStatus = this.saveManager.recordTutorialStatus({ skipped: true });
     this.validator.invalidate();
     this._evaluateTargetPurification();
     this._setContextNote('Tutorial skipped — complete the purification objective to finish Level 1.', 2.6);
@@ -672,7 +603,21 @@ export class Game {
     this.input.clearTransient();
     this.canvas.style.cursor = 'default';
     const timeText = this._formatDuration(this.levelElapsedTime);
-    this._saveLevelCompletion(this.currentLevelId, this.levelElapsedTime, timeText);
+    const hottest = this._getHighestHeatTarget();
+    const finalHeatPercent = hottest.heat.getHeatPercent();
+    const finalHeatText = `${finalHeatPercent}% · ${hottest.heat.getCelsius()}°C`;
+    this.saveManager.recordLevelCompletion({
+      levelId: this.currentLevelId,
+      timeSeconds: this.levelElapsedTime,
+      timeText,
+      finalHeatPercent,
+      finalHeatText,
+    });
+    if (this.level.hasTutorial && !this.tutorial.isSkipped) {
+      this.saveManager.recordTutorialStatus({ completed: true });
+    }
+    this.progress = this.saveManager.getProgressRecords();
+    this.tutorialStatus = this.saveManager.getTutorialStatus();
     this.sound.playLevelComplete();
     this._updateMusicDucking();
     for (const target of this.targets) {
@@ -748,6 +693,10 @@ export class Game {
       conflictCount: this.rails.conflicts.length,
       settings: { ...this.settings },
       progress: this.progress,
+      saveSummary: {
+        completedCount: this.saveManager.getCompletedLevels().length,
+        tutorialStatus: this.tutorialStatus,
+      },
       heatA: {
         label: targetB ? 'Flask A' : 'Flask Heat',
         percent: targetA.heat.getHeatPercent(),

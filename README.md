@@ -111,6 +111,7 @@ Kaleido Alembic/
     ├── main.js             # Error-safe bootstrap and UI callback wiring
     ├── config.js           # Logical dimensions, palette, heat/node/rail/game-state constants
     ├── stateManager.js     # Centralized state machine (Menu, Levels, Pause, Win, Lose, Modals)
+    ├── saveManager.js      # Centralized versioned localStorage persistence & migration
     ├── game.js             # Single-RAF engine loop, delta-time updates, persistence, VFX queues
     ├── renderer.js         # HiDPI Canvas 2D rendering, rose windows, shimmer, pulses, mandala
     ├── input.js            # Pointer mapping, scroll-locked game keys, text-input focus guards
@@ -126,8 +127,9 @@ Kaleido Alembic/
     ├── heat.js             # HeatSystem (0–100 scale, thresholds, cooldown-gated impulses)
     └── player.js           # Player interaction tracking state
 └── tests/
-    ├── index.html          # Browser-based ES module runner for puzzle validation tests
-    └── validator.test.js   # Automated test suite for rules, solutions, caching, and restarts
+    ├── index.html          # Browser-based ES module runner for puzzle & save tests
+    ├── validator.test.js   # Automated test suite for rules, solutions, caching, and restarts
+    └── saveManager.test.js # Automated test suite for persistence, schema versioning, and resets
 ```
 
 ---
@@ -137,5 +139,5 @@ Kaleido Alembic/
 - **Local HTTP Server Required**: Opening `index.html` directly via `file://` will fail to load ES modules due to browser CORS restrictions; serve over `http://localhost`.
 - **Browser Autoplay Policy**: Web Audio background music and sound effects initialize only after your first mouse click or key press inside the page.
 - **Desktop Pointer Focus**: Layout and drag-and-drop interactions are primarily tuned for desktop viewports and mouse/keyboard controls (though responsive CSS supports smaller desktop windows).
-- **Local Persistence Scope**: Settings and level completion records are stored per-browser in `localStorage` (`kaleido_alembic_settings_v1`, `kaleido_alembic_progress_v1`) and fall back gracefully if storage is restricted.
-- **Verification Note**: Static module, asset, DOM ID, CSS state, and syntax checks were run via PowerShell in the workspace. Automated logic tests are located in `tests/validator.test.js` (runnable via `node tests/validator.test.js` or by opening `/tests/` over HTTP), and should be executed alongside interactive Chromium playtesting locally since Node/Chrome execution was not available inside the build environment.
+- **Local Persistence Scope**: Save data (`kaleido_alembic_save_v1`, schema v1) persists completed levels, best times, best final heat values, tutorial status, and audio/accessibility settings per-browser in `localStorage` (with legacy migration and safe fallback when storage is restricted).
+- **Verification Note**: Static module, asset, DOM ID, CSS state, and syntax checks were run via PowerShell in the workspace. Automated logic tests are located in `tests/validator.test.js` and `tests/saveManager.test.js` (runnable via Node.js or by opening `/tests/` over HTTP), and should be executed alongside interactive Chromium playtesting locally since Node/Chrome execution was not available inside the build environment.

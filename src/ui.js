@@ -41,7 +41,9 @@ export class UIManager {
       lvl1StatusBadge: document.getElementById('lvl1-status-badge'),
       lvl2StatusBadge: document.getElementById('lvl2-status-badge'),
       lvl1BestTime: document.getElementById('lvl1-best-time'),
+      lvl1BestHeat: document.getElementById('lvl1-best-heat'),
       lvl2BestTime: document.getElementById('lvl2-best-time'),
+      lvl2BestHeat: document.getElementById('lvl2-best-heat'),
 
       btnSettingsClose: document.getElementById('btn-settings-close'),
       btnSettingsBack: document.getElementById('btn-settings-back'),
@@ -52,6 +54,13 @@ export class UIManager {
       settingMusicMute: document.getElementById('setting-music-mute'),
       settingSfxMute: document.getElementById('setting-sfx-mute'),
       settingReducedMotion: document.getElementById('setting-reduced-motion'),
+      saveProgressSummary: document.getElementById('save-progress-summary'),
+      btnResetProgress: document.getElementById('btn-reset-progress'),
+      resetConfirmBox: document.getElementById('reset-confirm-box'),
+      chkFullReset: document.getElementById('chk-full-reset'),
+      btnConfirmReset: document.getElementById('btn-confirm-reset'),
+      btnCancelReset: document.getElementById('btn-cancel-reset'),
+      saveResetFeedback: document.getElementById('save-reset-feedback'),
 
       btnCreditsClose: document.getElementById('btn-credits-close'),
       btnCreditsBack: document.getElementById('btn-credits-back'),
@@ -213,6 +222,27 @@ export class UIManager {
     this._bindButton(this.elements.btnSettingsClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnSettingsBack, () => this.callbacks.onCloseOverlay?.());
 
+    this._bindButton(this.elements.btnResetProgress, () => {
+      this.elements.resetConfirmBox?.classList.remove('is-hidden');
+      this.elements.saveResetFeedback?.classList.add('is-hidden');
+    });
+
+    this._bindButton(this.elements.btnCancelReset, () => {
+      this._collapseResetConfirm();
+    });
+
+    this._bindButton(this.elements.btnConfirmReset, () => {
+      const includeSettings = Boolean(this.elements.chkFullReset?.checked);
+      this._collapseResetConfirm();
+      this.callbacks.onResetProgress?.({ includeSettings });
+      if (this.elements.saveResetFeedback) {
+        this.elements.saveResetFeedback.textContent = includeSettings
+          ? 'Saved progress and all settings reset to defaults.'
+          : 'Saved level progress erased — audio & accessibility settings preserved.';
+        this.elements.saveResetFeedback.classList.remove('is-hidden');
+      }
+    });
+
     this._bindButton(this.elements.btnCreditsClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnCreditsBack, () => this.callbacks.onCloseOverlay?.());
 
@@ -323,6 +353,9 @@ export class UIManager {
     this.elements.helpModal.classList.toggle('is-hidden', !isHelp);
     this.elements.levelSelectModal.classList.toggle('is-hidden', !isLevelSelect);
     this.elements.settingsModal.classList.toggle('is-hidden', !isSettings);
+    if (!isSettings) {
+      this._collapseResetConfirm(true);
+    }
     this.elements.creditsModal.classList.toggle('is-hidden', !isCredits);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
   }
@@ -347,6 +380,7 @@ export class UIManager {
     conflictCount,
     settings,
     progress,
+    saveSummary,
     heatA,
     heatB,
     targetAStatus,
@@ -424,7 +458,7 @@ export class UIManager {
     }
 
     if (settings) {
-      this._syncSettingsUI(settings);
+      this._syncSettingsUI(settings, saveSummary);
     }
 
     if (progress) {
@@ -478,7 +512,17 @@ export class UIManager {
     }
   }
 
-  _syncSettingsUI(settings) {
+  _collapseResetConfirm(hideFeedback = false) {
+    this.elements.resetConfirmBox?.classList.add('is-hidden');
+    if (this.elements.chkFullReset) {
+      this.elements.chkFullReset.checked = false;
+    }
+    if (hideFeedback) {
+      this.elements.saveResetFeedback?.classList.add('is-hidden');
+    }
+  }
+
+  _syncSettingsUI(settings, saveSummary = null) {
     const musicPct = Math.round((settings.musicVolume ?? 0.55) * 100);
     const sfxPct = Math.round((settings.sfxVolume ?? 0.7) * 100);
 
@@ -491,6 +535,17 @@ export class UIManager {
     this.elements.settingMusicMute.checked = Boolean(settings.musicMuted);
     this.elements.settingSfxMute.checked = Boolean(settings.sfxMuted);
     this.elements.settingReducedMotion.checked = Boolean(settings.reducedMotion);
+
+    if (this.elements.saveProgressSummary && saveSummary) {
+      const count = saveSummary.completedCount ?? 0;
+      const tut = saveSummary.tutorialStatus;
+      const tutLabel = tut?.completed
+        ? 'Tutorial completed'
+        : tut?.skipped
+          ? 'Tutorial skipped'
+          : 'Tutorial not finished';
+      this.elements.saveProgressSummary.textContent = `${count}/2 levels completed · ${tutLabel}`;
+    }
   }
 
   _syncLevelSelectUI(progress) {
@@ -506,6 +561,11 @@ export class UIManager {
         ? `Best Time: ${p1.bestTimeText}`
         : 'Best Time: —';
     }
+    if (this.elements.lvl1BestHeat) {
+      this.elements.lvl1BestHeat.textContent = p1?.bestHeatText
+        ? `Best Heat: ${p1.bestHeatText}`
+        : 'Best Heat: —';
+    }
     if (this.elements.btnSelectLevel1) {
       this.elements.btnSelectLevel1.textContent = p1?.completed ? 'Replay Level 1' : 'Play Level 1';
     }
@@ -518,6 +578,11 @@ export class UIManager {
       this.elements.lvl2BestTime.textContent = p2?.bestTimeText
         ? `Best Time: ${p2.bestTimeText}`
         : 'Best Time: —';
+    }
+    if (this.elements.lvl2BestHeat) {
+      this.elements.lvl2BestHeat.textContent = p2?.bestHeatText
+        ? `Best Heat: ${p2.bestHeatText}`
+        : 'Best Heat: —';
     }
     if (this.elements.btnSelectLevel2) {
       this.elements.btnSelectLevel2.textContent = p2?.completed ? 'Replay Level 2' : 'Play Level 2';

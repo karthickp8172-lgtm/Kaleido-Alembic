@@ -81,40 +81,50 @@
   </head>
   <body>
     <main>
-      <h1>Kaleido Alembic · Phase 11 Puzzle Validation Suite</h1>
-      <div id="testSummary" class="summary">Running validation suite...</div>
+      <h1>Kaleido Alembic · Automated Logic &amp; Save Test Suite</h1>
+      <div id="testSummary" class="summary">Running test suites...</div>
       <ul id="testList"></ul>
     </main>
 
     <script type="module">
       import { runValidationSuite } from './validator.test.js';
+      import { runSaveSuite } from './saveManager.test.js';
 
       const summaryEl = document.getElementById('testSummary');
       const listEl = document.getElementById('testList');
-      const report = runValidationSuite();
+      const valReport = runValidationSuite();
+      const saveReport = runSaveSuite();
 
-      summaryEl.textContent = `${report.passed}/${report.total} tests passed · ${report.failed} failed`;
-      summaryEl.classList.add(report.failed === 0 ? 'pass' : 'fail');
+      const total = valReport.total + saveReport.total;
+      const passed = valReport.passed + saveReport.passed;
+      const failed = valReport.failed + saveReport.failed;
 
-      for (const item of report.results) {
-        const li = document.createElement('li');
-        li.className = item.passed ? 'pass' : 'fail';
+      summaryEl.textContent = `${passed}/${total} tests passed (Validation: ${valReport.passed}/${valReport.total} · Save: ${saveReport.passed}/${saveReport.total}) · ${failed} failed`;
+      summaryEl.classList.add(failed === 0 ? 'pass' : 'fail');
 
-        const badge = document.createElement('span');
-        badge.className = 'badge';
-        badge.textContent = item.passed ? 'PASS' : 'FAIL';
-        li.appendChild(badge);
+      for (const [suiteLabel, report] of [
+        ['Validation', valReport],
+        ['Save System', saveReport],
+      ]) {
+        for (const item of report.results) {
+          const li = document.createElement('li');
+          li.className = item.passed ? 'pass' : 'fail';
 
-        const title = document.createTextNode(item.name);
-        li.appendChild(title);
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = `[${suiteLabel}] ${item.passed ? 'PASS' : 'FAIL'}`;
+          li.appendChild(badge);
 
-        if (item.error) {
-          const err = document.createElement('div');
-          err.className = 'error';
-          err.textContent = item.error;
-          li.appendChild(err);
+          li.appendChild(document.createTextNode(item.name));
+
+          if (item.error) {
+            const err = document.createElement('div');
+            err.className = 'error';
+            err.textContent = item.error;
+            li.appendChild(err);
+          }
+          listEl.appendChild(li);
         }
-        listEl.appendChild(li);
       }
     </script>
   </body>

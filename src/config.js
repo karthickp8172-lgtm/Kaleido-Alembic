@@ -25,6 +25,7 @@ export const GAME_STATES = Object.freeze({
 });
 
 export const STORAGE_KEYS = Object.freeze({
+  save: 'kaleido_alembic_save_v1',
   settings: 'kaleido_alembic_settings_v1',
   progress: 'kaleido_alembic_progress_v1',
 });

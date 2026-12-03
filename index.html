@@ -410,7 +410,10 @@
                   Learn shard snapping, symmetry axis alignment, node polarity, rail safety, and thermal equilibrium.
                 </p>
                 <div class="level-card-footer">
-                  <span id="lvl1-best-time" class="best-time-label">Best Time: —</span>
+                  <div class="level-records">
+                    <span id="lvl1-best-time" class="best-time-label">Best Time: —</span>
+                    <span id="lvl1-best-heat" class="best-time-label">Best Heat: —</span>
+                  </div>
                   <button id="btn-select-level1" type="button" class="btn btn-primary btn-sm">
                     Play Level 1
                   </button>
@@ -427,7 +430,10 @@
                   Isolate pure elixirs in both Target A (45°) and Target B (135°) across split rail lanes under higher heat.
                 </p>
                 <div class="level-card-footer">
-                  <span id="lvl2-best-time" class="best-time-label">Best Time: —</span>
+                  <div class="level-records">
+                    <span id="lvl2-best-time" class="best-time-label">Best Time: —</span>
+                    <span id="lvl2-best-heat" class="best-time-label">Best Heat: —</span>
+                  </div>
                   <button id="btn-select-level2" type="button" class="btn btn-primary btn-sm">
                     Play Level 2
                   </button>
@@ -509,6 +515,39 @@
                 <span class="setting-label">Reduced Motion Mode</span>
                 <input id="setting-reduced-motion" type="checkbox" class="setting-checkbox" />
               </label>
+
+              <div class="setting-row setting-data-row">
+                <div class="setting-info">
+                  <div>
+                    <span class="setting-label">Saved Progress</span>
+                    <p id="save-progress-summary" class="setting-sublabel">No levels completed yet</p>
+                  </div>
+                  <button id="btn-reset-progress" type="button" class="btn btn-ghost btn-sm btn-danger-outline">
+                    Reset Progress
+                  </button>
+                </div>
+
+                <div id="reset-confirm-box" class="reset-confirm-box is-hidden" role="group" aria-label="Confirm progress reset">
+                  <p class="reset-confirm-text">
+                    Clear completed levels, best times, best heat records, and tutorial status?
+                    Audio and accessibility preferences stay intact unless selected below.
+                  </p>
+                  <label class="reset-full-toggle" for="chk-full-reset">
+                    <input id="chk-full-reset" type="checkbox" class="setting-checkbox" />
+                    <span>Also reset audio &amp; accessibility settings (Full Reset)</span>
+                  </label>
+                  <div class="reset-confirm-actions">
+                    <button id="btn-confirm-reset" type="button" class="btn btn-danger btn-sm">
+                      Confirm Reset
+                    </button>
+                    <button id="btn-cancel-reset" type="button" class="btn btn-secondary btn-sm">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+
+                <p id="save-reset-feedback" class="save-feedback is-hidden" role="status"></p>
+              </div>
             </div>
           </div>
 

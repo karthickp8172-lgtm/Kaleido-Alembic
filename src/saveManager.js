@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from './config.js';
 import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import { sanitizeFullSettings } from './accessibility.js';
 import {
   ACHIEVEMENT_MAP,
   DEFAULT_GLASS_THEME_ID,
@@ -14,10 +15,6 @@ export const KNOWN_LEVEL_IDS = Object.freeze([
 ]);
 
 const KNOWN_LEVEL_SET = new Set(KNOWN_LEVEL_IDS);
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -66,13 +63,7 @@ export function createDefaultSaveData() {
       completedVariationSeeds: [],
       selectedThemeId: DEFAULT_GLASS_THEME_ID,
     },
-    settings: {
-      musicVolume: DEFAULT_SETTINGS.musicVolume,
-      sfxVolume: DEFAULT_SETTINGS.sfxVolume,
-      musicMuted: DEFAULT_SETTINGS.musicMuted,
-      sfxMuted: DEFAULT_SETTINGS.sfxMuted,
-      reducedMotion: DEFAULT_SETTINGS.reducedMotion,
-    },
+    settings: sanitizeFullSettings(DEFAULT_SETTINGS),
     updatedAt: null,
   };
 }
@@ -83,36 +74,7 @@ export function createDefaultSaveData() {
  * @returns {object}
  */
 export function sanitizeSettings(rawSettings) {
-  if (!isPlainObject(rawSettings)) {
-    return { ...DEFAULT_SETTINGS };
-  }
-
-  const musicVolume =
-    typeof rawSettings.musicVolume === 'number' && Number.isFinite(rawSettings.musicVolume)
-      ? Math.round(clamp(rawSettings.musicVolume, 0, 1) * 1000) / 1000
-      : DEFAULT_SETTINGS.musicVolume;
-
-  const sfxVolume =
-    typeof rawSettings.sfxVolume === 'number' && Number.isFinite(rawSettings.sfxVolume)
-      ? Math.round(clamp(rawSettings.sfxVolume, 0, 1) * 1000) / 1000
-      : DEFAULT_SETTINGS.sfxVolume;
-
-  return {
-    musicVolume,
-    sfxVolume,
-    musicMuted:
-      typeof rawSettings.musicMuted === 'boolean'
-        ? rawSettings.musicMuted
-        : DEFAULT_SETTINGS.musicMuted,
-    sfxMuted:
-      typeof rawSettings.sfxMuted === 'boolean'
-        ? rawSettings.sfxMuted
-        : DEFAULT_SETTINGS.sfxMuted,
-    reducedMotion:
-      typeof rawSettings.reducedMotion === 'boolean'
-        ? rawSettings.reducedMotion
-        : DEFAULT_SETTINGS.reducedMotion,
-  };
+  return sanitizeFullSettings(rawSettings);
 }
 
 function sanitizeLevelRecord(levelId, rawRecord) {
@@ -326,7 +288,10 @@ export class SaveManager {
         completedVariationSeeds: [...this._data.achievements.completedVariationSeeds],
         selectedThemeId: this._data.achievements.selectedThemeId,
       },
-      settings: { ...this._data.settings },
+      settings: {
+        ...this._data.settings,
+        keyBindings: { ...this._data.settings.keyBindings },
+      },
       updatedAt: this._data.updatedAt,
     };
   }
@@ -454,7 +419,21 @@ export class SaveManager {
   }
 
   getSettings() {
-    return { ...this._data.settings };
+    return {
+      ...this._data.settings,
+      keyBindings: { ...this._data.settings.keyBindings },
+    };
+  }
+
+  /**
+   * Restores audio, accessibility, and control settings to factory defaults
+   * without altering completed levels, records, or achievements.
+   * @returns {object}
+   */
+  resetSettingsToDefaults() {
+    this._data.settings = sanitizeFullSettings(DEFAULT_SETTINGS);
+    this.save();
+    return this.getSettings();
   }
 
   getProgressRecords() {

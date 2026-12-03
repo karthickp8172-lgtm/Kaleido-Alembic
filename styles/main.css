@@ -30,6 +30,8 @@
   --radius-md: 12px;
   --radius-sm: 8px;
   --shadow-glow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(79, 240, 255, 0.12);
+  --ui-scale: 1;
+  --text-scale: 1;
 }
 
 *,
@@ -1618,6 +1620,144 @@ kbd {
   height: 18px;
   accent-color: var(--accent-gold);
   cursor: pointer;
+}
+
+.setting-select {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(8, 12, 28, 0.92);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.settings-footer-split {
+  justify-content: space-between;
+}
+
+.keybind-feedback {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 77, 109, 0.18);
+  border: 1px solid rgba(255, 77, 109, 0.65);
+  color: #ffd0db;
+  font-size: 0.78rem;
+}
+
+.keybind-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+@media (max-width: 680px) {
+  .keybind-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.keybind-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(6, 9, 22, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.keybind-action-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.keybind-btn {
+  min-width: 64px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(79, 240, 255, 0.45);
+  background: rgba(79, 240, 255, 0.12);
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.keybind-btn.is-listening {
+  background: rgba(255, 209, 102, 0.22);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+/* Text Size & Interface Scaling */
+.game-hud,
+.modal-card,
+.tutorial-panel,
+.dual-target-panel,
+.hud-context-banner,
+.achievement-toast {
+  font-size: calc(1rem * var(--text-scale));
+}
+
+.hud-cluster {
+  transform: scale(var(--ui-scale));
+}
+
+.hud-brand {
+  transform-origin: top left;
+}
+
+.hud-telemetry {
+  transform-origin: top center;
+}
+
+.hud-actions {
+  transform-origin: top right;
+}
+
+/* High Contrast Accessibility Mode */
+body.is-high-contrast {
+  --surface-glass: rgba(3, 5, 14, 0.96);
+  --surface-panel: rgba(5, 8, 22, 0.98);
+  --text-primary: #ffffff;
+  --text-secondary: #edf2ff;
+  --text-muted: #c8d6ff;
+  --border-subtle: rgba(186, 212, 255, 0.65);
+  --border-gold: rgba(255, 226, 128, 0.9);
+}
+
+body.is-high-contrast button:focus-visible,
+body.is-high-contrast input:focus-visible,
+body.is-high-contrast select:focus-visible {
+  outline: 3px solid #ffd166 !important;
+  outline-offset: 2px;
+}
+
+body.is-high-contrast .telemetry-heat.is-warning .heat-meter-fill {
+  background: repeating-linear-gradient(
+    45deg,
+    #ffb703,
+    #ffb703 6px,
+    #996a00 6px,
+    #996a00 12px
+  );
+}
+
+body.is-high-contrast .telemetry-heat.is-critical .heat-meter-fill,
+body.is-high-contrast .telemetry-heat.is-overheated .heat-meter-fill {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ff4d6d,
+    #ff4d6d 6px,
+    #7d0019 6px,
+    #7d0019 12px
+  );
 }
 
 body.is-reduced-motion *,

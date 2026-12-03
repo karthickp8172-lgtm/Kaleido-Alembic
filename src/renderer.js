@@ -89,6 +89,9 @@ export class Renderer {
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
     const reducedMotion = Boolean(scene.reducedMotion);
+    const highContrast = Boolean(scene.highContrast);
+    const showParticles = scene.particleEffects !== false;
+    const allowShake = !reducedMotion && scene.screenShake !== false;
     const showChamber =
       scene.state === GAME_STATES.LEVEL_1 ||
       scene.state === GAME_STATES.LEVEL_2 ||
@@ -96,9 +99,11 @@ export class Renderer {
       scene.state === GAME_STATES.GAME_OVER ||
       scene.state === GAME_STATES.LEVEL_COMPLETE;
 
-    this._drawMidnightBackdrop(ctx, scene.elapsedTime, reducedMotion, scene.theme);
+    this._drawMidnightBackdrop(ctx, scene.elapsedTime, reducedMotion, scene.theme, highContrast);
     this._drawRoseWindow(ctx, scene.elapsedTime, showChamber, reducedMotion, scene.theme);
-    this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime, reducedMotion);
+    if (showParticles) {
+      this._drawAmbientParticles(ctx, scene.particles, scene.elapsedTime, reducedMotion);
+    }
 
     const targets = scene.targets ?? [];
     if (showChamber && targets.length > 0) {
@@ -106,7 +111,7 @@ export class Renderer {
       for (const target of targets) {
         this._drawSymmetryLattice(ctx, target.symmetryNetwork, scene.elapsedTime);
       }
-      this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime, reducedMotion);
+      this._drawRails(ctx, scene.rails ?? [], scene.elapsedTime, reducedMotion, highContrast);
       for (let i = 0; i < targets.length; i += 1) {
         const target = targets[i];
         const targetRailsValid = scene.railNetwork
@@ -132,23 +137,31 @@ export class Renderer {
           i === (scene.activeTargetIndex ?? 0)
         );
       }
-      this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime, reducedMotion);
+      this._drawNodes(ctx, scene.nodes ?? [], scene.elapsedTime, reducedMotion, allowShake, highContrast);
       for (const target of targets) {
         this._drawSymmetryShards(ctx, target.symmetryNetwork, scene.elapsedTime);
       }
       if (scene.state === GAME_STATES.LEVEL_COMPLETE) {
         this._drawPurificationMandala(ctx, targets, scene.elapsedTime, reducedMotion);
       }
-      this._drawGlowPulses(ctx, scene.glowPulses ?? []);
-      this._drawBurstParticles(ctx, scene.burstParticles ?? []);
+      if (showParticles) {
+        this._drawGlowPulses(ctx, scene.glowPulses ?? []);
+        this._drawBurstParticles(ctx, scene.burstParticles ?? []);
+      }
     }
 
     ctx.restore();
   }
 
-  _drawMidnightBackdrop(ctx, elapsedTime, reducedMotion = false, theme = null) {
+  _drawMidnightBackdrop(ctx, elapsedTime, reducedMotion = false, theme = null, highContrast = false) {
     ctx.fillStyle = this._getBackdropGradient(theme);
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    if (highContrast) {
+      ctx.fillStyle = 'rgba(2, 3, 10, 0.52)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      return;
+    }
 
     const cx = LOGICAL_WIDTH / 2;
     const cy = LOGICAL_HEIGHT / 2;
@@ -881,7 +894,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawRails(ctx, rails, elapsedTime, reducedMotion = false) {
+  _drawRails(ctx, rails, elapsedTime, reducedMotion = false, highContrast = false) {
     for (const rail of rails) {
       const { x1, y1, x2, y2, isValid, isConducting, flowOffset, collisionPulse } = rail;
       const mid = rail.getMidpoint();
@@ -892,22 +905,26 @@ export class Renderer {
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
-      ctx.strokeStyle = 'rgba(5, 8, 19, 0.9)';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = highContrast ? '#010207' : 'rgba(5, 8, 19, 0.9)';
+      ctx.lineWidth = highContrast ? 13 : 10;
       ctx.lineCap = 'round';
       ctx.stroke();
 
       if (!isValid) {
-        // Invalid colliding rail: pulsing crimson core & oscillating overload wave
+        // Invalid colliding rail: pulsing crimson core, double dashed warning in high contrast & oscillating overload wave
         const pulse = reducedMotion ? 0.85 : 0.65 + 0.35 * Math.sin(collisionPulse);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
-        ctx.strokeStyle = RAIL_CONFIG.conflictColor;
+        if (highContrast) {
+          ctx.setLineDash([12, 6]);
+        }
+        ctx.strokeStyle = highContrast ? '#ff708d' : RAIL_CONFIG.conflictColor;
         ctx.shadowColor = RAIL_CONFIG.conflictColor;
         ctx.shadowBlur = 16 * pulse;
-        ctx.lineWidth = 4.6 + pulse * 1.6;
+        ctx.lineWidth = (highContrast ? 5.6 : 4.6) + pulse * 1.6;
         ctx.stroke();
+        ctx.setLineDash([]);
 
         // Jagged overload arc along the rail
         const dx = x2 - x1;
@@ -953,10 +970,12 @@ export class Renderer {
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
-        ctx.strokeStyle = isConducting ? RAIL_CONFIG.validColor : RAIL_CONFIG.neutralColor;
+        ctx.strokeStyle = highContrast
+          ? (isConducting ? '#7ff7ff' : '#9eb8ff')
+          : (isConducting ? RAIL_CONFIG.validColor : RAIL_CONFIG.neutralColor);
         ctx.shadowColor = isConducting ? PALETTE.cyan : 'transparent';
         ctx.shadowBlur = isConducting ? 8 : 0;
-        ctx.lineWidth = isConducting ? 3.2 : 2.2;
+        ctx.lineWidth = highContrast ? (isConducting ? 4.2 : 3.2) : (isConducting ? 3.2 : 2.2);
         ctx.stroke();
 
         // Flowing energy particles along valid conducting rails
@@ -978,15 +997,15 @@ export class Renderer {
     }
   }
 
-  _drawNodes(ctx, nodes, elapsedTime, reducedMotion = false) {
+  _drawNodes(ctx, nodes, elapsedTime, reducedMotion = false, allowShake = true, highContrast = false) {
     for (const node of nodes) {
       const meta = node.getChargeMeta();
       const shakeX =
-        !reducedMotion && node.collisionShakeTimer > 0
+        allowShake && node.collisionShakeTimer > 0
           ? Math.sin(elapsedTime * 55) * 4 * (node.collisionShakeTimer / 0.45)
           : 0;
       const shakeY =
-        !reducedMotion && node.collisionShakeTimer > 0
+        allowShake && node.collisionShakeTimer > 0
           ? Math.cos(elapsedTime * 48) * 3 * (node.collisionShakeTimer / 0.45)
           : 0;
 
@@ -1041,7 +1060,7 @@ export class Renderer {
       }
 
       // Distinct outer frame shape per charge type (accessible beyond color alone)
-      ctx.fillStyle = 'rgba(9, 13, 30, 0.92)';
+      ctx.fillStyle = highContrast ? '#02040b' : 'rgba(9, 13, 30, 0.92)';
       ctx.shadowColor = node.isConflicting ? RAIL_CONFIG.conflictColor : meta.color;
       ctx.shadowBlur = node.isConflicting ? 16 : node.isSelected ? 14 : 9;
 
@@ -1063,11 +1082,11 @@ export class Renderer {
       ctx.fill();
 
       ctx.strokeStyle = node.isConflicting
-        ? RAIL_CONFIG.conflictColor
+        ? (highContrast ? '#ff85a1' : RAIL_CONFIG.conflictColor)
         : node.isSelected
           ? '#ffffff'
           : meta.color;
-      ctx.lineWidth = node.isConflicting || node.isSelected ? 2.6 : 2;
+      ctx.lineWidth = highContrast ? 3.2 : (node.isConflicting || node.isSelected ? 2.6 : 2);
       ctx.stroke();
 
       // Positive charge gets an inner concentric ring for distinct non-color silhouette

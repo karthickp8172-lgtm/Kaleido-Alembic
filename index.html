@@ -87,6 +87,9 @@
         </div>
 
         <div class="hud-cluster hud-actions">
+          <button id="btn-hud-select-next" type="button" class="btn btn-ghost btn-sm" title="Cycle shard or node selection">
+            Select (F)
+          </button>
           <button id="btn-hud-cycle-charge" type="button" class="btn btn-primary btn-sm is-hidden">
             Charge (C)
           </button>
@@ -486,7 +489,7 @@
         </div>
       </section>
 
-      <!-- Settings Modal -->
+      <!-- Settings & Controls Calibration Modal -->
       <section
         id="settings-modal"
         class="overlay-screen help-modal is-hidden"
@@ -494,19 +497,44 @@
         aria-modal="true"
         aria-labelledby="settings-title"
       >
-        <div class="modal-card settings-card">
+        <div class="modal-card gallery-card settings-card">
           <div class="modal-header">
             <div>
               <p class="modal-eyebrow">Alembic Calibration</p>
-              <h2 id="settings-title" class="modal-title">Settings</h2>
+              <h2 id="settings-title" class="modal-title">Settings &amp; Accessibility</h2>
             </div>
             <button id="btn-settings-close" type="button" class="btn-icon" aria-label="Close settings">
               ✕
             </button>
           </div>
 
-          <div class="modal-body">
-            <div class="settings-list">
+          <div class="gallery-toolbar">
+            <div class="gallery-tabs" role="tablist" aria-label="Settings categories">
+              <button
+                id="btn-settings-tab-display"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-settings-display"
+                class="gallery-tab is-active"
+              >
+                Audio &amp; Accessibility
+              </button>
+              <button
+                id="btn-settings-tab-controls"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-settings-controls"
+                class="gallery-tab"
+              >
+                Controls &amp; Keybinds
+              </button>
+            </div>
+          </div>
+
+          <div class="modal-body gallery-body">
+            <div id="panel-settings-display" role="tabpanel" aria-labelledby="btn-settings-tab-display" class="settings-list">
               <div class="setting-row">
                 <div class="setting-info">
                   <label for="setting-music-volume" class="setting-label">Music Volume</label>
@@ -547,10 +575,57 @@
                 <input id="setting-sfx-mute" type="checkbox" class="setting-checkbox" />
               </label>
 
+              <label class="setting-toggle-row" for="setting-high-contrast">
+                <span class="setting-label">High Contrast Mode</span>
+                <input id="setting-high-contrast" type="checkbox" class="setting-checkbox" />
+              </label>
+
               <label class="setting-toggle-row" for="setting-reduced-motion">
                 <span class="setting-label">Reduced Motion Mode</span>
                 <input id="setting-reduced-motion" type="checkbox" class="setting-checkbox" />
               </label>
+
+              <label class="setting-toggle-row" for="setting-screen-shake">
+                <span class="setting-label">Collision Screen &amp; Node Shake</span>
+                <input id="setting-screen-shake" type="checkbox" class="setting-checkbox" checked />
+              </label>
+
+              <label class="setting-toggle-row" for="setting-particle-effects">
+                <span class="setting-label">Ambient &amp; Burst Particle Effects</span>
+                <input id="setting-particle-effects" type="checkbox" class="setting-checkbox" checked />
+              </label>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <label for="setting-ui-scale" class="setting-label">Interface Scale</label>
+                  <span id="setting-ui-scale-val" class="setting-value">100%</span>
+                </div>
+                <input
+                  id="setting-ui-scale"
+                  type="range"
+                  min="85"
+                  max="115"
+                  step="5"
+                  value="100"
+                  class="setting-slider"
+                />
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <label for="setting-text-scale" class="setting-label">Text Size Scale</label>
+                  <span id="setting-text-scale-val" class="setting-value">100%</span>
+                </div>
+                <input
+                  id="setting-text-scale"
+                  type="range"
+                  min="90"
+                  max="125"
+                  step="5"
+                  value="100"
+                  class="setting-slider"
+                />
+              </div>
 
               <div class="setting-row setting-data-row">
                 <div class="setting-info">
@@ -585,9 +660,56 @@
                 <p id="save-reset-feedback" class="save-feedback is-hidden" role="status"></p>
               </div>
             </div>
+
+            <div id="panel-settings-controls" role="tabpanel" aria-labelledby="btn-settings-tab-controls" class="settings-list is-hidden">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <label for="setting-control-preset" class="setting-label">Keyboard Layout Preset</label>
+                  <select id="setting-control-preset" class="setting-select">
+                    <option value="standard">Standard (Arrow Keys + E/Q/C)</option>
+                    <option value="wasd">WASD Movement (W/A/S/D + E/Q/G)</option>
+                    <option value="ijkl">Right-Hand Movement (I/J/K/L + E/Q/C)</option>
+                    <option value="custom" disabled>Custom Mapping</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <label for="setting-shard-sensitivity" class="setting-label">Shard &amp; Node Movement Sensitivity</label>
+                  <span id="setting-shard-sensitivity-val" class="setting-value">1.0x</span>
+                </div>
+                <input
+                  id="setting-shard-sensitivity"
+                  type="range"
+                  min="50"
+                  max="200"
+                  step="10"
+                  value="100"
+                  class="setting-slider"
+                />
+              </div>
+
+              <label class="setting-toggle-row" for="setting-mouse-assist">
+                <span class="setting-label">Mouse-Assisted Snap &amp; Click-to-Socket</span>
+                <input id="setting-mouse-assist" type="checkbox" class="setting-checkbox" checked />
+              </label>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Remap Keyboard Bindings</span>
+                  <span class="setting-sublabel">Click any keycap to rebind · Esc cancels</span>
+                </div>
+                <p id="keybind-feedback" class="keybind-feedback is-hidden" role="alert"></p>
+                <div id="keybind-list" class="keybind-list"></div>
+              </div>
+            </div>
           </div>
 
-          <div class="modal-footer">
+          <div class="modal-footer settings-footer-split">
+            <button id="btn-restore-defaults" type="button" class="btn btn-ghost">
+              Restore Defaults
+            </button>
             <button id="btn-settings-back" type="button" class="btn btn-primary">
               Done
             </button>

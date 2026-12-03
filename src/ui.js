@@ -1,5 +1,10 @@
 import { GAME_STATES, HEAT_STATES } from './config.js';
 import { LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
+import {
+  ACTION_METADATA,
+  BINDABLE_ACTION_IDS,
+  formatKeyCode,
+} from './accessibility.js';
 
 /**
  * Manages DOM screens, buttons, Phase 04/06/08 HUD telemetry, Level Selection,
@@ -52,13 +57,31 @@ export class UIManager {
 
       btnSettingsClose: document.getElementById('btn-settings-close'),
       btnSettingsBack: document.getElementById('btn-settings-back'),
+      btnSettingsTabDisplay: document.getElementById('btn-settings-tab-display'),
+      btnSettingsTabControls: document.getElementById('btn-settings-tab-controls'),
+      panelSettingsDisplay: document.getElementById('panel-settings-display'),
+      panelSettingsControls: document.getElementById('panel-settings-controls'),
+      btnRestoreDefaults: document.getElementById('btn-restore-defaults'),
       settingMusicVolume: document.getElementById('setting-music-volume'),
       settingMusicVolumeVal: document.getElementById('setting-music-volume-val'),
       settingSfxVolume: document.getElementById('setting-sfx-volume'),
       settingSfxVolumeVal: document.getElementById('setting-sfx-volume-val'),
       settingMusicMute: document.getElementById('setting-music-mute'),
       settingSfxMute: document.getElementById('setting-sfx-mute'),
+      settingHighContrast: document.getElementById('setting-high-contrast'),
       settingReducedMotion: document.getElementById('setting-reduced-motion'),
+      settingScreenShake: document.getElementById('setting-screen-shake'),
+      settingParticleEffects: document.getElementById('setting-particle-effects'),
+      settingUiScale: document.getElementById('setting-ui-scale'),
+      settingUiScaleVal: document.getElementById('setting-ui-scale-val'),
+      settingTextScale: document.getElementById('setting-text-scale'),
+      settingTextScaleVal: document.getElementById('setting-text-scale-val'),
+      settingControlPreset: document.getElementById('setting-control-preset'),
+      settingShardSensitivity: document.getElementById('setting-shard-sensitivity'),
+      settingShardSensitivityVal: document.getElementById('setting-shard-sensitivity-val'),
+      settingMouseAssist: document.getElementById('setting-mouse-assist'),
+      keybindFeedback: document.getElementById('keybind-feedback'),
+      keybindList: document.getElementById('keybind-list'),
       saveProgressSummary: document.getElementById('save-progress-summary'),
       btnResetProgress: document.getElementById('btn-reset-progress'),
       resetConfirmBox: document.getElementById('reset-confirm-box'),
@@ -84,6 +107,7 @@ export class UIManager {
       toastSubtitle: document.getElementById('toast-subtitle'),
       btnDismissToast: document.getElementById('btn-dismiss-toast'),
 
+      btnHudSelectNext: document.getElementById('btn-hud-select-next'),
       btnHudCycleCharge: document.getElementById('btn-hud-cycle-charge'),
       btnHudRotateAxis: document.getElementById('btn-hud-rotate-axis'),
       btnHudPause: document.getElementById('btn-hud-pause'),
@@ -160,7 +184,10 @@ export class UIManager {
     this._hasTutorial = true;
     this._isDualTarget = false;
     this._activeGalleryTab = 'achievements';
+    this._activeSettingsTab = 'display';
     this._lastGallerySig = null;
+    this._lastKeybindSig = null;
+    this._listeningAction = null;
 
     this._validateElements();
     this._bindEvents();
@@ -256,6 +283,55 @@ export class UIManager {
 
     this._bindButton(this.elements.btnSettingsClose, () => this.callbacks.onCloseOverlay?.());
     this._bindButton(this.elements.btnSettingsBack, () => this.callbacks.onCloseOverlay?.());
+    this._bindButton(this.elements.btnSettingsTabDisplay, () => this._setSettingsTab('display'));
+    this._bindButton(this.elements.btnSettingsTabControls, () => this._setSettingsTab('controls'));
+    this._bindButton(this.elements.btnRestoreDefaults, () => {
+      this._cancelKeyCapture();
+      this.callbacks.onRestoreDefaultSettings?.();
+      this._showKeybindFeedback('Restored default audio, accessibility, and key bindings.', false);
+    });
+
+    const handleSettingsTabKey = (event) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const nextTab = this._activeSettingsTab === 'display' ? 'controls' : 'display';
+        this._setSettingsTab(nextTab);
+        (nextTab === 'display'
+          ? this.elements.btnSettingsTabDisplay
+          : this.elements.btnSettingsTabControls
+        )?.focus();
+      }
+    };
+    this.elements.btnSettingsTabDisplay?.addEventListener('keydown', handleSettingsTabKey);
+    this.elements.btnSettingsTabControls?.addEventListener('keydown', handleSettingsTabKey);
+
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (!this._listeningAction) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+
+        const targetAction = this._listeningAction;
+        if (event.code === 'Escape') {
+          this._cancelKeyCapture();
+          return;
+        }
+
+        const result = this.callbacks.onRemapKey?.(targetAction, event.code);
+        this._listeningAction = null;
+        this._lastKeybindSig = null;
+
+        if (result && !result.ok) {
+          this._showKeybindFeedback(result.error ?? 'Key conflict — choose another key.', true);
+        } else {
+          this._hideKeybindFeedback();
+        }
+      },
+      true
+    );
 
     this._bindButton(this.elements.btnResetProgress, () => {
       this.elements.resetConfirmBox?.classList.remove('is-hidden');
@@ -302,6 +378,7 @@ export class UIManager {
     this.elements.btnTabAchievements?.addEventListener('keydown', handleTabKey);
     this.elements.btnTabThemes?.addEventListener('keydown', handleTabKey);
 
+    this._bindButton(this.elements.btnHudSelectNext, () => this.callbacks.onSelectNext?.(), true);
     this._bindButton(this.elements.btnHudCycleCharge, () => this.callbacks.onCycleCharge?.(), true);
     this._bindButton(this.elements.btnHudRotateAxis, () => this.callbacks.onRotateAxis?.(), true);
     this._bindButton(this.elements.btnHudPause, () => this.callbacks.onPause?.(), true);
@@ -355,6 +432,45 @@ export class UIManager {
     this.elements.settingReducedMotion.addEventListener('change', (e) => {
       this.callbacks.onButtonClick?.();
       this.callbacks.onUpdateSettings?.({ reducedMotion: e.target.checked });
+    });
+
+    this.elements.settingHighContrast?.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ highContrast: e.target.checked });
+    });
+
+    this.elements.settingScreenShake?.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ screenShake: e.target.checked });
+    });
+
+    this.elements.settingParticleEffects?.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ particleEffects: e.target.checked });
+    });
+
+    this.elements.settingUiScale?.addEventListener('input', (e) => {
+      this.callbacks.onUpdateSettings?.({ uiScale: Number(e.target.value) / 100 });
+    });
+
+    this.elements.settingTextScale?.addEventListener('input', (e) => {
+      this.callbacks.onUpdateSettings?.({ textScale: Number(e.target.value) / 100 });
+    });
+
+    this.elements.settingControlPreset?.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this._cancelKeyCapture();
+      this._hideKeybindFeedback();
+      this.callbacks.onSelectControlPreset?.(e.target.value);
+    });
+
+    this.elements.settingShardSensitivity?.addEventListener('input', (e) => {
+      this.callbacks.onUpdateSettings?.({ shardSensitivity: Number(e.target.value) / 100 });
+    });
+
+    this.elements.settingMouseAssist?.addEventListener('change', (e) => {
+      this.callbacks.onButtonClick?.();
+      this.callbacks.onUpdateSettings?.({ mouseAssistedMovement: e.target.checked });
     });
 
     // Backdrop click closes overlay modals cleanly
@@ -419,6 +535,7 @@ export class UIManager {
     this.elements.settingsModal.classList.toggle('is-hidden', !isSettings);
     if (!isSettings) {
       this._collapseResetConfirm(true);
+      this._cancelKeyCapture();
     }
     this.elements.creditsModal.classList.toggle('is-hidden', !isCredits);
     this.elements.hudContextBanner?.classList.toggle('is-hidden', !isPlaying);
@@ -778,9 +895,50 @@ export class UIManager {
     }
   }
 
+  isCapturingKeybind() {
+    return this._listeningAction !== null;
+  }
+
+  _cancelKeyCapture() {
+    if (this._listeningAction !== null) {
+      this._listeningAction = null;
+      this._lastKeybindSig = null;
+    }
+    this._hideKeybindFeedback();
+  }
+
+  _showKeybindFeedback(msg, isError = true) {
+    const el = this.elements.keybindFeedback;
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('is-hidden');
+    el.style.borderColor = isError ? 'rgba(255, 77, 109, 0.65)' : 'rgba(79, 240, 255, 0.55)';
+    el.style.color = isError ? '#ffd0db' : '#b8f7ff';
+    el.style.background = isError ? 'rgba(255, 77, 109, 0.18)' : 'rgba(79, 240, 255, 0.12)';
+  }
+
+  _hideKeybindFeedback() {
+    this.elements.keybindFeedback?.classList.add('is-hidden');
+  }
+
+  _setSettingsTab(tab) {
+    this._activeSettingsTab = tab === 'controls' ? 'controls' : 'display';
+    const isDisplay = this._activeSettingsTab === 'display';
+    this._cancelKeyCapture();
+    this.elements.btnSettingsTabDisplay?.classList.toggle('is-active', isDisplay);
+    this.elements.btnSettingsTabDisplay?.setAttribute('aria-selected', String(isDisplay));
+    this.elements.btnSettingsTabControls?.classList.toggle('is-active', !isDisplay);
+    this.elements.btnSettingsTabControls?.setAttribute('aria-selected', String(!isDisplay));
+    this.elements.panelSettingsDisplay?.classList.toggle('is-hidden', !isDisplay);
+    this.elements.panelSettingsControls?.classList.toggle('is-hidden', isDisplay);
+  }
+
   _syncSettingsUI(settings, saveSummary = null) {
     const musicPct = Math.round((settings.musicVolume ?? 0.55) * 100);
     const sfxPct = Math.round((settings.sfxVolume ?? 0.7) * 100);
+    const uiPct = Math.round((settings.uiScale ?? 1) * 100);
+    const textPct = Math.round((settings.textScale ?? 1) * 100);
+    const sensVal = (settings.shardSensitivity ?? 1).toFixed(1);
 
     this.elements.settingMusicVolume.value = String(musicPct);
     this.elements.settingMusicVolumeVal.textContent = `${musicPct}%`;
@@ -791,6 +949,85 @@ export class UIManager {
     this.elements.settingMusicMute.checked = Boolean(settings.musicMuted);
     this.elements.settingSfxMute.checked = Boolean(settings.sfxMuted);
     this.elements.settingReducedMotion.checked = Boolean(settings.reducedMotion);
+
+    if (this.elements.settingHighContrast) {
+      this.elements.settingHighContrast.checked = Boolean(settings.highContrast);
+    }
+    if (this.elements.settingScreenShake) {
+      this.elements.settingScreenShake.checked = settings.screenShake !== false;
+    }
+    if (this.elements.settingParticleEffects) {
+      this.elements.settingParticleEffects.checked = settings.particleEffects !== false;
+    }
+    if (this.elements.settingUiScale) {
+      this.elements.settingUiScale.value = String(uiPct);
+    }
+    if (this.elements.settingUiScaleVal) {
+      this.elements.settingUiScaleVal.textContent = `${uiPct}%`;
+    }
+    if (this.elements.settingTextScale) {
+      this.elements.settingTextScale.value = String(textPct);
+    }
+    if (this.elements.settingTextScaleVal) {
+      this.elements.settingTextScaleVal.textContent = `${textPct}%`;
+    }
+    if (this.elements.settingControlPreset) {
+      this.elements.settingControlPreset.value = settings.controlPreset ?? 'standard';
+    }
+    if (this.elements.settingShardSensitivity) {
+      this.elements.settingShardSensitivity.value = String(Math.round((settings.shardSensitivity ?? 1) * 100));
+    }
+    if (this.elements.settingShardSensitivityVal) {
+      this.elements.settingShardSensitivityVal.textContent = `${sensVal}x`;
+    }
+    if (this.elements.settingMouseAssist) {
+      this.elements.settingMouseAssist.checked = settings.mouseAssistedMovement !== false;
+    }
+
+    const keys = settings.keyBindings ?? {};
+    if (this.elements.btnHudSelectNext) {
+      this.elements.btnHudSelectNext.textContent = `Select (${formatKeyCode(keys.selectNext)})`;
+    }
+    if (this.elements.btnHudCycleCharge) {
+      this.elements.btnHudCycleCharge.textContent = `Charge (${formatKeyCode(keys.cycleCharge)})`;
+    }
+    if (this.elements.btnHudRotateAxis) {
+      this.elements.btnHudRotateAxis.textContent = `Axis (${formatKeyCode(keys.rotateAxis)})`;
+    }
+
+    const keySig = JSON.stringify({ k: keys, listen: this._listeningAction });
+    if (this.elements.keybindList && keySig !== this._lastKeybindSig) {
+      this._lastKeybindSig = keySig;
+      this.elements.keybindList.textContent = '';
+      for (const actionId of BINDABLE_ACTION_IDS) {
+        const meta = ACTION_METADATA[actionId];
+        const row = document.createElement('div');
+        row.className = 'keybind-item';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'keybind-action-label';
+        lbl.textContent = meta.label;
+        lbl.title = meta.hint;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isListening = this._listeningAction === actionId;
+        btn.className = `keybind-btn ${isListening ? 'is-listening' : ''}`;
+        btn.textContent = isListening ? 'Press Key…' : formatKeyCode(keys[actionId]);
+        btn.setAttribute('aria-label', `Remap ${meta.label} (currently ${formatKeyCode(keys[actionId])})`);
+        btn.addEventListener('click', () => {
+          this.callbacks.onButtonClick?.();
+          this._listeningAction = isListening ? null : actionId;
+          this._lastKeybindSig = null;
+          this._hideKeybindFeedback();
+          this._syncSettingsUI(settings, saveSummary);
+        });
+
+        row.appendChild(lbl);
+        row.appendChild(btn);
+        this.elements.keybindList.appendChild(row);
+      }
+    }
 
     if (this.elements.saveProgressSummary && saveSummary) {
       const count = saveSummary.completedCount ?? 0;
@@ -954,7 +1191,14 @@ export class UIManager {
     }
 
     if (dom.stateTag) {
-      dom.stateTag.textContent = heatInfo.thresholdLabel ?? 'Safe';
+      const iconMap = {
+        [HEAT_STATES.SAFE]: '✓',
+        [HEAT_STATES.WARNING]: '▲',
+        [HEAT_STATES.CRITICAL]: '⚠',
+        [HEAT_STATES.OVERHEATED]: '✖',
+      };
+      const icon = iconMap[state] ?? '✓';
+      dom.stateTag.textContent = `${icon} ${heatInfo.thresholdLabel ?? 'Safe'}`;
     }
 
     if (dom.fill) {

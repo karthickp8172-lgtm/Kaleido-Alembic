@@ -32,6 +32,7 @@ function bootstrap() {
       onPause: () => game?.pauseGame(),
       onResume: () => game?.resumeGame(),
       onCycleCharge: () => game?.cycleSelectedNodeCharge(),
+      onSelectNext: () => game?.cycleSelectableEntity(),
       onRotateAxis: () => game?.rotateActiveTargetAxis(),
       onSwitchTarget: () => game?.switchActiveTarget(),
       onSkipTutorial: () => game?.skipTutorial(),
@@ -45,6 +46,9 @@ function bootstrap() {
       onOpenHelp: () => game?.openHelp(),
       onCloseOverlay: () => game?.closeHelp(),
       onUpdateSettings: (partial) => game?.updateSettings(partial),
+      onSelectControlPreset: (presetId) => game?.selectControlPreset(presetId),
+      onRemapKey: (action, code) => game?.remapKeyBinding(action, code),
+      onRestoreDefaultSettings: () => game?.restoreDefaultSettings(),
       onResetProgress: (options) => game?.resetSavedProgress(options),
       onReturnToMenu: () => game?.returnToMenu(),
     });

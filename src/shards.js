@@ -162,7 +162,9 @@ export class SymmetryNetwork {
 
     this.axisStepRadians = config.axisStepRadians ?? Math.PI / 12; // 15 deg per R press
     this.axisLength = config.axisLength ?? 270;
-    this.snapRadius = config.snapRadius ?? 34;
+    this.baseSnapRadius = config.snapRadius ?? 34;
+    this.snapAssistEnabled = true;
+    this.snapRadius = this.baseSnapRadius * 1.12;
 
     this.desiredAxisAngle = config.desiredAxisAngle ?? 0;
     this.targetAxisAngle = config.initialAxisAngle ?? -Math.PI / 6;
@@ -308,6 +310,41 @@ export class SymmetryNetwork {
       shard.isDragging = false;
       shard.previewPointId = null;
     }
+  }
+
+  setSnapAssist(enabled) {
+    this.snapAssistEnabled = Boolean(enabled);
+    this.snapRadius = this.snapAssistEnabled
+      ? this.baseSnapRadius * 1.12
+      : Math.max(22, this.baseSnapRadius * 0.88);
+  }
+
+  /**
+   * Mouse-assisted accessibility action: clicking an open symmetry socket while a shard is
+   * selected smoothly moves and snaps that shard directly into place without requiring drag hold.
+   * @param {number} px
+   * @param {number} py
+   * @returns {boolean}
+   */
+  trySnapSelectedToPointAt(px, py) {
+    if (!this.snapAssistEnabled) {
+      return false;
+    }
+    const shard = this.getSelectedShard();
+    if (!shard) {
+      return false;
+    }
+    const pt = this._findNearestAvailablePoint(px, py, this.snapRadius);
+    if (!pt) {
+      return false;
+    }
+    this._releaseShardFromPoint(shard);
+    pt.occupiedBy = shard.id;
+    shard.snappedPointId = pt.id;
+    shard.setTargetPosition(pt.x, pt.y);
+    this._emitEffect('snap', pt.x, pt.y, shard.color);
+    this._recalculateAlignment();
+    return true;
   }
 
   /**

@@ -31,12 +31,35 @@ export const STORAGE_KEYS = Object.freeze({
   progress: 'kaleido_alembic_progress_v1',
 });
 
+export const DEFAULT_KEY_BINDINGS = Object.freeze({
+  rotateAxis: 'KeyE',
+  switchTarget: 'KeyQ',
+  cycleCharge: 'KeyC',
+  selectNext: 'KeyF',
+  pause: 'KeyP',
+  restart: 'KeyR',
+  help: 'KeyH',
+  moveUp: 'ArrowUp',
+  moveDown: 'ArrowDown',
+  moveLeft: 'ArrowLeft',
+  moveRight: 'ArrowRight',
+});
+
 export const DEFAULT_SETTINGS = Object.freeze({
   musicVolume: 0.55,
   sfxVolume: 0.7,
   musicMuted: false,
   sfxMuted: false,
   reducedMotion: false,
+  highContrast: false,
+  uiScale: 1.0,
+  textScale: 1.0,
+  screenShake: true,
+  particleEffects: true,
+  shardSensitivity: 1.0,
+  mouseAssistedMovement: true,
+  controlPreset: 'standard',
+  keyBindings: DEFAULT_KEY_BINDINGS,
 });
 
 export const PALETTE = Object.freeze({

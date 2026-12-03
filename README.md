@@ -113,6 +113,7 @@ Kaleido Alembic/
     ├── stateManager.js     # Centralized state machine (Menu, Levels, Pause, Win, Lose, Modals)
     ├── saveManager.js      # Centralized versioned localStorage persistence & migration
     ├── achievements.js     # Centralized achievement catalog, progress tracking & glass themes
+    ├── accessibility.js    # Key remapping, layout presets, conflict prevention & visual scaling
     ├── game.js             # Single-RAF engine loop, delta-time updates, persistence, VFX queues
     ├── renderer.js         # HiDPI Canvas 2D rendering, rose windows, shimmer, pulses, mandala
     ├── input.js            # Pointer mapping, scroll-locked game keys, text-input focus guards
@@ -133,7 +134,8 @@ Kaleido Alembic/
     ├── validator.test.js   # Automated test suite for rules, solutions, caching, and restarts
     ├── saveManager.test.js # Automated test suite for persistence, schema versioning, and resets
     ├── variationGenerator.test.js # Automated 100-seed procedural variation & fallback suite
-    └── achievements.test.js # Automated achievement unlock, reward & theme persistence suite
+    ├── achievements.test.js # Automated achievement unlock, reward & theme persistence suite
+    └── accessibility.test.js # Automated keybinding, conflict prevention & a11y suite
 ```
 
 ---

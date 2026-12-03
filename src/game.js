@@ -23,6 +23,11 @@ import { TutorialManager } from './tutorial.js';
 import { PuzzleValidator, VALIDATION_STATUS } from './validator.js';
 import { generatePuzzleVariation, generateSeedCode } from './variationGenerator.js';
 import { AchievementManager } from './achievements.js';
+import {
+  CONTROL_PRESETS,
+  assignKeyBinding,
+  formatKeyCode,
+} from './accessibility.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -93,13 +98,17 @@ export class Game {
     this.tutorialStatus = this.saveManager.getTutorialStatus();
     this.achievements = new AchievementManager({ saveManager: this.saveManager });
     this.sound = new SoundManager(this.settings);
-    this._applyReducedMotionClass();
+    this._applyAccessibilityStyles();
     this._applyGlassThemeClass();
 
     this.currentLevelId = LEVEL_ONE_TUTORIAL.id;
     this.activeVariationSeed = null;
     this.level = getLevelDefinition(this.currentLevelId);
     this.targets = [];
+    for (const target of this.targets) {
+      target.symmetryNetwork.setSnapAssist(this.settings.mouseAssistedMovement !== false);
+    }
+
     this.activeTargetIndex = 0;
     this.overheatedFlaskLabel = null;
     this._dualPurifyHoldTimer = 0;
@@ -139,13 +148,23 @@ export class Game {
     this._activeAchievementToast = null;
     this._achievementToastTimer = 0;
     this.sound.applySettings(this.settings);
-    this._applyReducedMotionClass();
+    this._applyAccessibilityStyles();
     this._applyGlassThemeClass();
     this._syncUI();
   }
 
-  _applyReducedMotionClass() {
-    document.body?.classList.toggle('is-reduced-motion', Boolean(this.settings.reducedMotion));
+  _applyAccessibilityStyles() {
+    if (document.body) {
+      document.body.classList.toggle('is-reduced-motion', Boolean(this.settings.reducedMotion));
+      document.body.classList.toggle('is-high-contrast', Boolean(this.settings.highContrast));
+    }
+    if (document.documentElement) {
+      document.documentElement.style.setProperty('--ui-scale', String(this.settings.uiScale ?? 1));
+      document.documentElement.style.setProperty('--text-scale', String(this.settings.textScale ?? 1));
+    }
+    for (const target of this.targets ?? []) {
+      target.symmetryNetwork.setSnapAssist(this.settings.mouseAssistedMovement !== false);
+    }
   }
 
   _applyGlassThemeClass() {
@@ -239,6 +258,10 @@ export class Game {
       heat: new HeatSystem(this.level.heatConfig),
       isPurified: false,
     }));
+
+    for (const target of this.targets) {
+      target.symmetryNetwork.setSnapAssist(this.settings.mouseAssistedMovement !== false);
+    }
 
     this.activeTargetIndex = 0;
     this.overheatedFlaskLabel = null;
@@ -466,7 +489,90 @@ export class Game {
     this.settings = this.saveManager.updateSettings(partialSettings);
     this.sound.unlock();
     this.sound.applySettings(this.settings);
-    this._applyReducedMotionClass();
+    this._applyAccessibilityStyles();
+    this._syncUI();
+  }
+
+  /**
+   * Switches key bindings cleanly to a predefined layout preset.
+   * @param {string} presetId
+   */
+  selectControlPreset(presetId) {
+    const preset = CONTROL_PRESETS[presetId];
+    if (!preset) {
+      return false;
+    }
+    this.updateSettings({
+      controlPreset: preset.id,
+      keyBindings: { ...preset.bindings },
+    });
+    return true;
+  }
+
+  /**
+   * Remaps a single keyboard action cleanly while rejecting duplicate bindings.
+   * @param {string} action
+   * @param {string} keyCode
+   * @returns {{ ok: boolean, error: string | null }}
+   */
+  remapKeyBinding(action, keyCode) {
+    const res = assignKeyBinding(this.settings.keyBindings, action, keyCode);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    this.updateSettings({ keyBindings: res.bindings });
+    return { ok: true, error: null };
+  }
+
+  /**
+   * Restores audio, accessibility, and key bindings to defaults without deleting progress.
+   */
+  restoreDefaultSettings() {
+    this.settings = this.saveManager.resetSettingsToDefaults();
+    this.sound.unlock();
+    this.sound.applySettings(this.settings);
+    this._applyAccessibilityStyles();
+    this._syncUI();
+  }
+
+  /**
+   * Cycles selection across shards and nodes for complete keyboard-only playability.
+   */
+  cycleSelectableEntity() {
+    if (!this.stateManager.isPlaying()) {
+      return;
+    }
+    const ordered = [];
+    for (let tIdx = 0; tIdx < this.targets.length; tIdx += 1) {
+      for (const s of this.targets[tIdx].symmetryNetwork.shards) {
+        ordered.push({ kind: 'shard', targetIndex: tIdx, id: s.id, label: `Shard ${s.label}` });
+      }
+    }
+    for (const n of this.nodes.getAll()) {
+      ordered.push({ kind: 'node', id: n.id, label: `Node ${n.label}` });
+    }
+    if (ordered.length === 0) {
+      return;
+    }
+
+    const currentShard = this._getSelectedShardContext();
+    const currentNode = this.nodes.getSelectedNode();
+    const currentId = currentShard?.shard.id ?? currentNode?.id ?? null;
+    const currentIndex = ordered.findIndex((item) => item.id === currentId);
+    const nextItem = ordered[(currentIndex + 1) % ordered.length];
+
+    this.nodes.deselectAll();
+    this._deselectAllTargets();
+
+    if (nextItem.kind === 'shard') {
+      const target = this.targets[nextItem.targetIndex];
+      this.activeTargetIndex = nextItem.targetIndex;
+      target.symmetryNetwork.selectShard(nextItem.id);
+    } else {
+      this.nodes.selectNode(nextItem.id);
+    }
+    this.player.setSelectedEntity(nextItem.id);
+    this.player.recordInteraction();
     this._syncUI();
   }
 
@@ -529,7 +635,8 @@ export class Game {
     }
     this.activeTargetIndex = (this.activeTargetIndex + 1) % this.targets.length;
     const activeTarget = this.targets[this.activeTargetIndex];
-    this._setContextNote(`Active symmetry axis: ${activeTarget.label} (press E to rotate).`, 2.0);
+    const rotKey = formatKeyCode(this.settings.keyBindings.rotateAxis);
+    this._setContextNote(`Active symmetry axis: ${activeTarget.label} (press ${rotKey} to rotate).`, 2.0);
     this._syncUI();
   }
 
@@ -660,13 +767,14 @@ export class Game {
       return 'Purification conditions met — isolating pure elixir!';
     }
 
+    const keys = this.settings.keyBindings;
     const selectedNode = this.nodes.getSelectedNode();
     if (selectedNode) {
-      return `Node ${selectedNode.label} active — click again or press C to cycle charge (+/−/○).`;
+      return `Node ${selectedNode.label} active — click again or press ${formatKeyCode(keys.cycleCharge)} to cycle charge (+/−/○).`;
     }
     const selectedShardCtx = this._getSelectedShardContext();
     if (selectedShardCtx) {
-      return `Shard ${selectedShardCtx.shard.label} (${selectedShardCtx.target.label}) active — drag to socket or press E to rotate axis.`;
+      return `Shard ${selectedShardCtx.shard.label} (${selectedShardCtx.target.label}) active — drag to socket or press ${formatKeyCode(keys.rotateAxis)} to rotate axis.`;
     }
 
     if (validation?.status === VALIDATION_STATUS.INCOMPLETE && validation.summaryMessage) {
@@ -942,11 +1050,13 @@ export class Game {
    * @returns {boolean} True if a state transition occurred this frame.
    */
   _handleGlobalShortcuts() {
-    if (this.input.isTextInputFocused()) {
+    if (this.input.isTextInputFocused() || this.ui.isCapturingKeybind?.()) {
       return false;
     }
 
-    if (this.input.wasKeyPressed('KeyH')) {
+    const keys = this.settings.keyBindings;
+
+    if (this.input.wasKeyPressed(keys.help)) {
       if (this.state === GAME_STATES.HELP) {
         this.closeHelp();
         return true;
@@ -973,14 +1083,14 @@ export class Game {
       }
     }
 
-    if (this.input.wasKeyPressed('KeyP')) {
+    if (this.input.wasKeyPressed(keys.pause)) {
       if (this.stateManager.isPlaying() || this.stateManager.isPaused()) {
         this.togglePause();
         return true;
       }
     }
 
-    if (this.input.wasKeyPressed('KeyR') && this.stateManager.isPlaying()) {
+    if (this.input.wasKeyPressed(keys.restart) && this.stateManager.isPlaying()) {
       this.enterGame(this.currentLevelId);
       return true;
     }
@@ -1059,6 +1169,16 @@ export class Game {
           }
         }
 
+        if (!handled && this.settings.mouseAssistedMovement !== false) {
+          const selectedShardCtx = this._getSelectedShardContext();
+          if (selectedShardCtx?.target.symmetryNetwork.trySnapSelectedToPointAt(click.x, click.y)) {
+            this.validator.invalidate();
+            this._evaluateTargetPurification();
+            this.player.recordInteraction();
+            handled = true;
+          }
+        }
+
         if (!handled) {
           for (let i = 0; i < this.targets.length; i += 1) {
             const target = this.targets[i];
@@ -1129,41 +1249,46 @@ export class Game {
       this.canvas.style.cursor = 'default';
     }
 
-    // Arrow keys: fine adjustment for selected node or selected shard
+    // Remapped movement keys: fine adjustment for selected node or selected shard
+    const keys = this.settings.keyBindings;
     const dirX =
-      (this.input.isKeyDown('ArrowRight') ? 1 : 0) -
-      (this.input.isKeyDown('ArrowLeft') ? 1 : 0);
+      (this.input.isKeyDown(keys.moveRight) ? 1 : 0) -
+      (this.input.isKeyDown(keys.moveLeft) ? 1 : 0);
     const dirY =
-      (this.input.isKeyDown('ArrowDown') ? 1 : 0) -
-      (this.input.isKeyDown('ArrowUp') ? 1 : 0);
+      (this.input.isKeyDown(keys.moveDown) ? 1 : 0) -
+      (this.input.isKeyDown(keys.moveUp) ? 1 : 0);
     const slowHeld = this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
+    const sensMult = this.settings.shardSensitivity ?? 1.0;
 
     const selectedNode = this.nodes.getSelectedNode();
     const selectedShardCtx = this._getSelectedShardContext();
 
     if (selectedNode) {
-      const nodeSpeed = slowHeld ? NODE_CONFIG.fineAdjustSlowSpeed : NODE_CONFIG.fineAdjustSpeed;
+      const nodeSpeed = (slowHeld ? NODE_CONFIG.fineAdjustSlowSpeed : NODE_CONFIG.fineAdjustSpeed) * sensMult;
       this.nodes.nudgeSelected(dirX, dirY, dt, nodeSpeed);
       if (dirX !== 0 || dirY !== 0) {
         this.validator.invalidate();
       }
     } else if (selectedShardCtx) {
-      const shardSpeed = slowHeld
-        ? SYMMETRY_CONFIG.fineAdjustSlowSpeed
-        : SYMMETRY_CONFIG.fineAdjustSpeed;
+      const shardSpeed =
+        (slowHeld ? SYMMETRY_CONFIG.fineAdjustSlowSpeed : SYMMETRY_CONFIG.fineAdjustSpeed) * sensMult;
       selectedShardCtx.target.symmetryNetwork.nudgeSelected(dirX, dirY, dt, shardSpeed);
       if (dirX !== 0 || dirY !== 0) {
         this.validator.invalidate();
       }
     }
 
-    // Q key: switch active crucible axis in Level 2
-    if (this.targets.length > 1 && this.input.wasKeyPressed('KeyQ')) {
+    if (this.input.wasKeyPressed(keys.selectNext)) {
+      this.cycleSelectableEntity();
+    }
+
+    // Switch active crucible axis in Level 2
+    if (this.targets.length > 1 && this.input.wasKeyPressed(keys.switchTarget)) {
       this.switchActiveTarget();
     }
 
-    // E key: rotate symmetry axis on active target (Shift+E reverses)
-    if (this.input.wasKeyPressed('KeyE')) {
+    // Rotate symmetry axis on active target (Shift reverses)
+    if (this.input.wasKeyPressed(keys.rotateAxis)) {
       this.rotateActiveTargetAxis(slowHeld);
     }
 
@@ -1172,7 +1297,7 @@ export class Game {
     const isButtonFocused = activeTag === 'BUTTON' || activeTag === 'A';
     if (selectedNode) {
       let chargeChanged = false;
-      if (this.input.wasKeyPressed('KeyC')) {
+      if (this.input.wasKeyPressed(keys.cycleCharge)) {
         chargeChanged = this.nodes.cycleNodeCharge();
       } else if (!isButtonFocused && (this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter'))) {
         chargeChanged = this.nodes.cycleNodeCharge();
@@ -1351,6 +1476,9 @@ export class Game {
   }
 
   _spawnGlowPulse(x, y, startRadius, endRadius, color) {
+    if (this.settings.particleEffects === false) {
+      return;
+    }
     if (this.glowPulses.length >= 24) {
       this.glowPulses.shift();
     }
@@ -1376,6 +1504,9 @@ export class Game {
   }
 
   _spawnBurst(type, x, y, color) {
+    if (this.settings.particleEffects === false) {
+      return;
+    }
     const rawCount =
       type === 'complete' ? 28 : type === 'collision' ? 18 : type === 'snap' ? 14 : 10;
     const count = this.settings.reducedMotion ? Math.min(6, rawCount) : rawCount;
@@ -1443,6 +1574,9 @@ export class Game {
       state: this.state,
       elapsedTime: this.elapsedTime,
       reducedMotion: this.settings.reducedMotion,
+      highContrast: this.settings.highContrast,
+      screenShake: this.settings.screenShake,
+      particleEffects: this.settings.particleEffects,
       theme: this.achievements.getActiveTheme(),
       particles: this.particles,
       burstParticles: this.burstParticles,

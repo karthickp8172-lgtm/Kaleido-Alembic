@@ -11,6 +11,29 @@ export const LEVEL_ONE_TUTORIAL = Object.freeze({
   description: 'A calm stained-glass sanctuary introducing symmetry shards, charged nodes, and thermal control.',
   hasTutorial: true,
   heatConfig: HEAT_CONFIG,
+  objectives: Object.freeze({
+    requireAllTargets: true,
+    requiredTargetIds: Object.freeze(['target-a']),
+    maxAllowedHeatPercent: HEAT_CONFIG.thresholds.criticalMin - 1,
+    requireValidRails: true,
+    requireSymmetryAlignment: true,
+  }),
+  sampleSolution: Object.freeze({
+    nodeCharges: Object.freeze({
+      'node-1': CHARGE_TYPES.NEUTRAL,
+    }),
+    targets: Object.freeze({
+      'target-a': Object.freeze({
+        axisAngle: 0,
+        shardPoints: Object.freeze({
+          'shard-1': 'sp-top-left',
+          'shard-2': 'sp-top-right',
+          'shard-3': 'sp-bot-left',
+          'shard-4': 'sp-bot-right',
+        }),
+      }),
+    }),
+  }),
   targets: [
     {
       id: 'target-a',
@@ -95,6 +118,39 @@ export const LEVEL_TWO_DUAL_TARGET = Object.freeze({
   difficulty: 'Adept · Dual-Target Challenge',
   description: 'Harmonize twin crucibles on 45° and 135° symmetry axes across split rail lanes under higher thermal flux.',
   hasTutorial: false,
+  objectives: Object.freeze({
+    requireAllTargets: true,
+    requiredTargetIds: Object.freeze(['target-a', 'target-b']),
+    maxAllowedHeatPercent: HEAT_CONFIG.thresholds.criticalMin - 1,
+    requireValidRails: true,
+    requireSymmetryAlignment: true,
+  }),
+  sampleSolution: Object.freeze({
+    nodeCharges: Object.freeze({
+      'node-2': CHARGE_TYPES.NEUTRAL,
+      'node-4': CHARGE_TYPES.NEUTRAL,
+    }),
+    targets: Object.freeze({
+      'target-a': Object.freeze({
+        axisAngle: Math.PI / 4,
+        shardPoints: Object.freeze({
+          'a-shard-1': 'a-sp-1',
+          'a-shard-2': 'a-sp-2',
+          'a-shard-3': 'a-sp-3',
+          'a-shard-4': 'a-sp-4',
+        }),
+      }),
+      'target-b': Object.freeze({
+        axisAngle: -Math.PI / 4,
+        shardPoints: Object.freeze({
+          'b-shard-1': 'b-sp-1',
+          'b-shard-2': 'b-sp-2',
+          'b-shard-3': 'b-sp-3',
+          'b-shard-4': 'b-sp-4',
+        }),
+      }),
+    }),
+  }),
   heatConfig: Object.freeze({
     ...HEAT_CONFIG,
     impulses: {
@@ -216,6 +272,26 @@ export function getLevelDefinition(levelId = LEVEL_ONE_TUTORIAL.id) {
       cooldowns: { ...source.heatConfig.cooldowns },
       rates: { ...source.heatConfig.rates },
     },
+    objectives: source.objectives
+      ? {
+          ...source.objectives,
+          requiredTargetIds: [...source.objectives.requiredTargetIds],
+        }
+      : undefined,
+    sampleSolution: source.sampleSolution
+      ? {
+          nodeCharges: { ...source.sampleSolution.nodeCharges },
+          targets: Object.fromEntries(
+            Object.entries(source.sampleSolution.targets).map(([tId, tSol]) => [
+              tId,
+              {
+                axisAngle: tSol.axisAngle,
+                shardPoints: { ...tSol.shardPoints },
+              },
+            ])
+          ),
+        }
+      : undefined,
     targets: source.targets.map((target) => ({
       ...target,
       alembic: { ...target.alembic },

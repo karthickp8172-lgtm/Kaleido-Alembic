@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kaleido Alembic — Validation Test Suite</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 32px 24px;
+        background: #0a0918;
+        color: #f4efe6;
+      }
+      main {
+        max-width: 820px;
+        margin: 0 auto;
+        background: rgba(16, 15, 38, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 16px;
+        padding: 24px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        color: #ffbe55;
+        font-size: 1.45rem;
+      }
+      .summary {
+        margin-bottom: 18px;
+        font-weight: 700;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .summary.pass {
+        color: #6df2b0;
+        border: 1px solid rgba(109, 242, 176, 0.35);
+      }
+      .summary.fail {
+        color: #ff6b8b;
+        border: 1px solid rgba(255, 107, 139, 0.35);
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      li {
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.03);
+        font-size: 0.92rem;
+      }
+      li.pass {
+        border-color: rgba(109, 242, 176, 0.28);
+      }
+      li.fail {
+        border-color: rgba(255, 107, 139, 0.45);
+        color: #ffb8c6;
+      }
+      .badge {
+        display: inline-block;
+        margin-right: 10px;
+        font-weight: 700;
+        font-size: 0.78rem;
+      }
+      .error {
+        margin-top: 6px;
+        color: #ff8fa6;
+        font-family: monospace;
+        font-size: 0.84rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Kaleido Alembic · Phase 11 Puzzle Validation Suite</h1>
+      <div id="testSummary" class="summary">Running validation suite...</div>
+      <ul id="testList"></ul>
+    </main>
+
+    <script type="module">
+      import { runValidationSuite } from './validator.test.js';
+
+      const summaryEl = document.getElementById('testSummary');
+      const listEl = document.getElementById('testList');
+      const report = runValidationSuite();
+
+      summaryEl.textContent = `${report.passed}/${report.total} tests passed · ${report.failed} failed`;
+      summaryEl.classList.add(report.failed === 0 ? 'pass' : 'fail');
+
+      for (const item of report.results) {
+        const li = document.createElement('li');
+        li.className = item.passed ? 'pass' : 'fail';
+
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = item.passed ? 'PASS' : 'FAIL';
+        li.appendChild(badge);
+
+        const title = document.createTextNode(item.name);
+        li.appendChild(title);
+
+        if (item.error) {
+          const err = document.createElement('div');
+          err.className = 'error';
+          err.textContent = item.error;
+          li.appendChild(err);
+        }
+        listEl.appendChild(li);
+      }
+    </script>
+  </body>
+</html>

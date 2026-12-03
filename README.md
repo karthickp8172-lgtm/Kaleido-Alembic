@@ -116,7 +116,8 @@ Kaleido Alembic/
     ├── input.js            # Pointer mapping, scroll-locked game keys, text-input focus guards
     ├── ui.js               # DOM overlays, dual heat meters, tutorial panel, settings & level cards
     ├── sound.js            # Procedural Web Audio API music & SFX manager
-    ├── levels.js           # Level 1 & Level 2 structured definitions
+    ├── levels.js           # Level 1 & Level 2 structured definitions, objectives, and reference solutions
+    ├── validator.js        # Centralized deterministic puzzle validation & snapshot caching
     ├── tutorial.js         # 6-step interactive Level 1 guided tutorial manager
     ├── alembic.js          # Alembic vessel entity
     ├── shards.js           # SymmetryShard & SymmetryNetwork (drag, snap, axis alignment)
@@ -124,6 +125,9 @@ Kaleido Alembic/
     ├── rails.js            # Rail & RailNetwork (occupancy, segment collision, validation)
     ├── heat.js             # HeatSystem (0–100 scale, thresholds, cooldown-gated impulses)
     └── player.js           # Player interaction tracking state
+└── tests/
+    ├── index.html          # Browser-based ES module runner for puzzle validation tests
+    └── validator.test.js   # Automated test suite for rules, solutions, caching, and restarts
 ```
 
 ---
@@ -134,4 +138,4 @@ Kaleido Alembic/
 - **Browser Autoplay Policy**: Web Audio background music and sound effects initialize only after your first mouse click or key press inside the page.
 - **Desktop Pointer Focus**: Layout and drag-and-drop interactions are primarily tuned for desktop viewports and mouse/keyboard controls (though responsive CSS supports smaller desktop windows).
 - **Local Persistence Scope**: Settings and level completion records are stored per-browser in `localStorage` (`kaleido_alembic_settings_v1`, `kaleido_alembic_progress_v1`) and fall back gracefully if storage is restricted.
-- **Verification Note**: Static module, asset, DOM ID, CSS state, and syntax checks were run via PowerShell in the workspace; interactive Chromium playtesting was not executed inside the restricted build environment and should be performed locally when serving over HTTP.
+- **Verification Note**: Static module, asset, DOM ID, CSS state, and syntax checks were run via PowerShell in the workspace. Automated logic tests are located in `tests/validator.test.js` (runnable via `node tests/validator.test.js` or by opening `/tests/` over HTTP), and should be executed alongside interactive Chromium playtesting locally since Node/Chrome execution was not available inside the build environment.

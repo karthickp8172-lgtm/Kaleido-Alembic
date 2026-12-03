@@ -21,6 +21,7 @@ import { NodeRegistry } from './nodes.js';
 import { RailNetwork } from './rails.js';
 import { HeatSystem } from './heat.js';
 import { TutorialManager } from './tutorial.js';
+import { PuzzleValidator, VALIDATION_STATUS } from './validator.js';
 import { getLevelDefinition, LEVEL_ONE_TUTORIAL, LEVEL_TWO_DUAL_TARGET } from './levels.js';
 
 /**
@@ -81,6 +82,8 @@ export class Game {
     this.nodes = new NodeRegistry();
     this.rails = new RailNetwork();
     this.tutorial = new TutorialManager();
+    this.validator = new PuzzleValidator();
+    this.validationResult = null;
 
     this.settings = this._loadSettings();
     this.progress = this._loadProgress();
@@ -244,6 +247,7 @@ export class Game {
     this.nodes.loadFromConfig(this.level.nodes);
     this.rails.loadFromConfig(this.level.rails);
     this.rails.evaluate(this.nodes);
+    this.validator.invalidate();
     this._evaluateTargetPurification();
   }
 
@@ -297,6 +301,8 @@ export class Game {
     this.glowPulses = [];
     this.player.reset();
     this.tutorial.reset();
+    this.validator.invalidate();
+    this._evaluateTargetPurification();
     this.levelElapsedTime = 0;
     this._contextNote = null;
     this._contextNoteTimer = 0;
@@ -445,6 +451,8 @@ export class Game {
       return;
     }
     this.tutorial.skip();
+    this.validator.invalidate();
+    this._evaluateTargetPurification();
     this._setContextNote('Tutorial skipped — complete the purification objective to finish Level 1.', 2.6);
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -474,6 +482,8 @@ export class Game {
     if (changed) {
       this.player.recordInteraction();
       this.rails.evaluate(this.nodes);
+      this.validator.invalidate();
+      this._evaluateTargetPurification();
       this._syncUI();
     }
   }
@@ -508,11 +518,15 @@ export class Game {
       ? -axisTarget.symmetryNetwork.axisStepRadians
       : axisTarget.symmetryNetwork.axisStepRadians;
     axisTarget.symmetryNetwork.rotateAxis(delta);
+    this.validator.invalidate();
     this.player.recordInteraction();
   }
 
   isPuzzleStateValid() {
-    return this.rails.isValid && this.targets.every((t) => t.symmetryNetwork.isNetworkAligned);
+    if (!this.validationResult) {
+      this._evaluateTargetPurification();
+    }
+    return Boolean(this.validationResult?.isValidConfiguration);
   }
 
   _endAllDrags() {
@@ -549,13 +563,19 @@ export class Game {
   }
 
   _evaluateTargetPurification() {
-    const criticalMin = this.level.heatConfig.thresholds.criticalMin;
+    this.validationResult = this.validator.validate({
+      level: this.level,
+      targets: this.targets,
+      nodes: this.nodes,
+      rails: this.rails,
+      tutorial: this.level.hasTutorial ? this.tutorial : null,
+    });
+
+    const targetMap = new Map(this.validationResult.targetResults.map((tr) => [tr.targetId, tr]));
     for (const target of this.targets) {
-      const targetRailsValid = this.rails.isValidForTarget(target.id);
-      const heatSafe = !target.heat.isOverheated && target.heat.getHeatPercent() < criticalMin;
-      target.isPurified =
-        target.symmetryNetwork.isNetworkAligned && targetRailsValid && heatSafe;
+      target.isPurified = Boolean(targetMap.get(target.id)?.isPurified);
     }
+    return this.validationResult;
   }
 
   _setContextNote(message, duration = 2.4) {
@@ -578,6 +598,7 @@ export class Game {
     const heatState = hottest.heat.getThresholdState();
     const heatPct = hottest.heat.getHeatPercent();
     const celsius = hottest.heat.getCelsius();
+    const validation = this.validationResult;
 
     if (this.state === GAME_STATES.GAME_OVER || hottest.heat.isOverheated) {
       return `${this.overheatedFlaskLabel ?? hottest.alembic.label} overheated (${heatPct}% · ${celsius}°C)! Retry to restore equilibrium.`;
@@ -585,8 +606,14 @@ export class Game {
     if (this.state === GAME_STATES.PAUSED) {
       return 'Chamber paused — press Esc or P to resume.';
     }
+    if (validation?.status === VALIDATION_STATUS.FAILED) {
+      return validation.summaryMessage;
+    }
     if (!this.rails.isValid && this.rails.warningMessage) {
       return this.rails.warningMessage;
+    }
+    if (validation?.status === VALIDATION_STATUS.INVALID) {
+      return validation.summaryMessage;
     }
     if (heatState === HEAT_STATES.CRITICAL) {
       return `CRITICAL HEAT on ${hottest.alembic.label} (${heatPct}% · ${celsius}°C)! Balance rails & align shards!`;
@@ -597,7 +624,7 @@ export class Game {
     if (this._contextNote && this._contextNoteTimer > 0) {
       return this._contextNote;
     }
-    if (this.targets.every((t) => t.isPurified)) {
+    if (validation?.isComplete) {
       return 'Purification conditions met — isolating pure elixir!';
     }
 
@@ -610,6 +637,9 @@ export class Game {
       return `Shard ${selectedShardCtx.shard.label} (${selectedShardCtx.target.label}) active — drag to socket or press E to rotate axis.`;
     }
 
+    if (validation?.status === VALIDATION_STATUS.INCOMPLETE && validation.summaryMessage) {
+      return validation.summaryMessage;
+    }
     if (this.targets.length > 1) {
       const purifiedCount = this.targets.filter((t) => t.isPurified).length;
       return `Purify both Target A (45° axis) & Target B (135° axis) while keeping split rails valid (${purifiedCount}/2 complete).`;
@@ -634,7 +664,8 @@ export class Game {
   }
 
   _triggerLevelComplete() {
-    if (!this.stateManager.triggerWin()) {
+    const validation = this._evaluateTargetPurification();
+    if (!validation.isComplete || !this.stateManager.triggerWin()) {
       return;
     }
     this._endAllDrags();
@@ -995,6 +1026,8 @@ export class Game {
       }
       if (nodeResult.ended || shardEnded) {
         this.rails.evaluate(this.nodes);
+        this.validator.invalidate();
+        this._evaluateTargetPurification();
         this._syncUI();
       }
     }
@@ -1025,11 +1058,17 @@ export class Game {
     if (selectedNode) {
       const nodeSpeed = slowHeld ? NODE_CONFIG.fineAdjustSlowSpeed : NODE_CONFIG.fineAdjustSpeed;
       this.nodes.nudgeSelected(dirX, dirY, dt, nodeSpeed);
+      if (dirX !== 0 || dirY !== 0) {
+        this.validator.invalidate();
+      }
     } else if (selectedShardCtx) {
       const shardSpeed = slowHeld
         ? SYMMETRY_CONFIG.fineAdjustSlowSpeed
         : SYMMETRY_CONFIG.fineAdjustSpeed;
       selectedShardCtx.target.symmetryNetwork.nudgeSelected(dirX, dirY, dt, shardSpeed);
+      if (dirX !== 0 || dirY !== 0) {
+        this.validator.invalidate();
+      }
     }
 
     // Q key: switch active crucible axis in Level 2
@@ -1189,12 +1228,12 @@ export class Game {
         this._syncUI();
       }
 
-      if (tutorialResult.levelCompleted) {
+      if (tutorialResult.levelCompleted && this.validationResult?.isComplete) {
         this._triggerLevelComplete();
         return;
       }
     } else {
-      const allPurified = this.targets.length > 0 && this.targets.every((t) => t.isPurified);
+      const allPurified = Boolean(this.validationResult?.isComplete);
       if (allPurified) {
         this._dualPurifyHoldTimer += dt;
         if (this._dualPurifyHoldTimer >= 0.45) {
@@ -1218,7 +1257,7 @@ export class Game {
           `${t.symmetryNetwork.alignmentPercent}:${t.symmetryNetwork.snappedCount}:${t.symmetryNetwork.getAxisDegrees()}:${t.heat.getHeatPercent()}:${t.heat.getThresholdState()}:${t.isPurified}`
       )
       .join('|');
-    return `${targetSig}::${this.rails.isValid}:${this.rails.conflicts.length}:${this.rails.warningMessage}:${this.activeTargetIndex}`;
+    return `${targetSig}::${this.rails.isValid}:${this.rails.conflicts.length}:${this.rails.warningMessage}:${this.activeTargetIndex}:${this.validationResult?.status ?? 'none'}`;
   }
 
   _spawnGlowPulse(x, y, startRadius, endRadius, color) {
